@@ -1,4 +1,4 @@
-/* PFT 1.6.0 – Food parser and the built-in food list (values per 100 g). */
+/* PFT 1.7.0 – Food parser and the built-in food list (values per 100 g). */
 "use strict";
   /* ================= Foods =================
      Typical values per 100 g (liquids: per 100 ml), rounded averages from common German and US food tables.
@@ -47,6 +47,85 @@
       FOODS.unshift({ id: x.id, cat: "own", de: x.name, en: x.name, brand: x.brand || "", kcal: +x.kcal || Math.round(4 * x.p + 4 * x.c + 9 * x.f), p: +x.p || 0, f: +x.f || 0, c: +x.c || 0, u, def: u.pc ? "pc" : u.portion ? "portion" : "g", rank: -1, own: true, liq: !!x.liq, code: String(x.code || x.off || ""), x: ex.some((v) => v != null) ? ex : null, syn: names.map(tokens).filter((t) => t.length) });
     }
     FOOD_BY = new Map(FOODS.map((x) => [x.id, x]));
+    buildVocab();
+  }
+  /* ---------- 1.7: typos and unknown words ----------
+     Every word of the food list goes into a vocabulary. A typed word that isn't in it is corrected to the closest word
+     (1 typo from 4 letters, 2 from 8): "chiken" → "chicken", "hänchenbrust" → "hähnchenbrust". Words close to nothing
+     (brands like "Barilla" or "Rewe") are left out, as long as something else is left to match. */
+  let VOCAB = new Set(), VOCAB_LEN = new Map(), fixCache = new Map();
+  function buildVocab() {
+    VOCAB = new Set(); VOCAB_LEN = new Map(); fixCache = new Map();
+    for (const x of FOODS) for (const t of x.syn) for (const w of t) VOCAB.add(w);
+    for (const w of RAW) VOCAB.add(w);
+    for (const w of VOCAB) { const l = VOCAB_LEN.get(w.length) || []; l.push(w); VOCAB_LEN.set(w.length, l); }
+  }
+  /* optimal string alignment distance (swapped neighbours count as one typo); stops early above max */
+  function osa(a, b, max) {
+    const n = a.length, m = b.length; if (Math.abs(n - m) > max) return max + 1;
+    let p2 = null, p1 = Array.from({ length: m + 1 }, (_, j) => j);
+    for (let i = 1; i <= n; i++) {
+      const c = [i]; let low = i;
+      for (let j = 1; j <= m; j++) {
+        let v = Math.min(p1[j] + 1, c[j - 1] + 1, p1[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (p2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, p2[j - 2] + 1);
+        c.push(v); if (v < low) low = v;
+      }
+      if (low > max) return max + 1;
+      p2 = p1; p1 = c;
+    }
+    return p1[m];
+  }
+  function fixWord(w) {
+    if (w.length < 3 || VOCAB.has(w)) return { w, d: 0 };
+    if (fixCache.has(w)) return fixCache.get(w);
+    let r = null;
+    // still typing ("hähnch") or a longer compound of a known word ("hähnchenbrustfilet"): leave it to the matcher
+    for (const v of VOCAB) if ((v.length > w.length && v.startsWith(w)) || (v.length >= 4 && w.length > v.length && w.startsWith(v))) { r = { w, d: 0 }; break; }
+    if (!r) {
+      const max = w.length >= 8 ? 2 : w.length >= 4 ? 1 : 0;
+      let alt = [], bd = max + 1;
+      for (let L = w.length - max; L <= w.length + max && max; L++) for (const v of VOCAB_LEN.get(L) || []) {
+        const d = osa(w, v, Math.min(max, bd)); if (d > max) continue;
+        if (d < bd) { bd = d; alt = [v]; } else if (d === bd) alt.push(v);
+      }
+      r = alt.length ? { w: alt[0], alt: alt.slice(0, 6), d: bd } : { w, d: 0, unk: true };
+    }
+    if (fixCache.size > 3000) fixCache.clear();
+    fixCache.set(w, r);
+    return r;
+  }
+  /* corrected queries + penalty: −8 per typo fixed (−22 for two), −6 per unknown word left out.
+     A word with several equally close corrections ("chik" → chick, chip, chia) gives several queries – the best food decides. */
+  function fixQuery(q) {
+    let qs = [[]], pen = 0, changed = false;
+    for (const w of q) {
+      const r = fixWord(w);
+      if (r.unk) { pen += 6; changed = true; continue; }
+      if (r.d) { pen += r.d === 1 ? 8 : 22; changed = true; }
+      const alts = r.alt || [r.w];
+      qs = qs.flatMap((x) => alts.map((v) => x.concat(v))).slice(0, 12);
+    }
+    return qs[0].length && changed ? { qs, pen } : null;
+  }
+  const fixScore = (fx, x) => { if (!fx) return 0; let b = 0; for (const q of fx.qs) { const s = scoreFood(q, x); if (s > b) b = s; } return b ? b - fx.pen : 0; };
+  /* "Did you mean …": the closest foods for a line nothing matched – corrected words first, then letter triples */
+  /* sound-alike spelling for the comparison: "panakota" ≈ "panna cotta", "kafe" ≈ "kaffee" */
+  const phon = (s) => s.replace(/\s+/g, "").replace(/ph/g, "f").replace(/th/g, "t").replace(/ck|c|q/g, "k").replace(/y/g, "i").replace(/z/g, "s").replace(/(.)\1+/g, "$1");
+  const grams3 = (s) => { const t = `  ${phon(s)} `, g = new Map(); for (let i = 0; i < t.length - 2; i++) { const k = t.slice(i, i + 3); g.set(k, (g.get(k) || 0) + 1); } return g; };
+  function dice3(A, B) { let i = 0, a = 0, b = 0; for (const [k, c] of A) { a += c; const o = B.get(k); if (o) i += Math.min(c, o); } for (const c of B.values()) b += c; return (2 * i) / ((a + b) || 1); }
+  function suggestFoods(text, n) {
+    const q = tokens(text).filter((w) => !FILLER.has(w)); if (!q.length) return [];
+    const fx = fixQuery(q), G = grams3(q.join(" ")), res = [];
+    for (const x of FOODS) {
+      let s = Math.max(scoreFood(q, x), fixScore(fx, x)) / 100;
+      if (!x.g3) x.g3 = x.syn.map((t) => grams3(t.join(" ")));
+      for (const g of x.g3) s = Math.max(s, dice3(G, g) * 0.9);
+      if (s >= 0.34) res.push({ x, s: s + (x.own ? 0.02 : 0) - x.rank * 0.00001 });
+    }
+    res.sort((a, b) => b.s - a.s);
+    const top = res.length ? res[0].s : 0;   // only what comes close to the best guess
+    return res.filter((r) => r.s >= top * 0.8).slice(0, n || 3).map((r) => r.x);
   }
   const capFirst = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
   const foodName = (x) => capFirst(LANG === "de" ? x.de : x.en);
@@ -86,7 +165,8 @@
     if (!q.length) return null;
     const qj = joinedQ(words);
     let best = null, bs = 0;
-    for (const x of FOODS) { const s = Math.max(scoreFood(q, x), qj ? scoreFood(qj, x) : 0); if (s > bs) { bs = s; best = x; } }
+    const fx = fixQuery(q);
+    for (const x of FOODS) { const s = Math.max(scoreFood(q, x), qj ? scoreFood(qj, x) : 0, fixScore(fx, x)); if (s > bs) { bs = s; best = x; } }
     lastScore = bs;
     return bs >= 50 ? best : null;
   }
@@ -96,7 +176,8 @@
     const q = tokens(text);
     if (!q.length) return FOODS.slice(0, limit || 400);
     const qj = joinedQ(fold(text).replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w && !/^\d+$/.test(w)));
-    const res = FOODS.map((x) => ({ x, s: Math.max(scoreFood(q, x), qj ? scoreFood(qj, x) : 0) || (fold(foodName(x)).includes(fold(text)) ? 45 : 0) })).filter((r) => r.s > 0).sort((a, b) => b.s - a.s);
+    const fx = fixQuery(q);
+    const res = FOODS.map((x) => ({ x, s: Math.max(scoreFood(q, x), qj ? scoreFood(qj, x) : 0, fixScore(fx, x)) || (fold(foodName(x)).includes(fold(text)) ? 45 : 0) })).filter((r) => r.s > 0).sort((a, b) => b.s - a.s);
     const top = res.length ? res[0].s : 0, min = top >= 70 ? 55 : 0; // a good hit hides the loose "contains protein" matches
     return res.filter((r) => r.s >= min).slice(0, limit || 60).map((r) => r.x);
   }
@@ -648,8 +729,8 @@
     ["spirits", "drink", "Schnaps,Wodka,Gin,Whisky,Rum,Spirituosen,Tequila,Shot", "vodka,gin,whisky,rum,spirits,tequila,shot", 230, 0, 0, 0, "pc:20,glass:40", "pc"],
     ["cocktail", "drink", "Cocktail,Longdrink,Gin Tonic,Cuba Libre,Mojito,Caipirinha,Wodka Bull", "cocktail,long drink,gin and tonic,cuba libre,mojito,caipirinha", 100, 0, 0, 10, "glass:250", "glass"],
     /* ---- dishes (typical recipes, per 100 g) ---- */
-    ["pizza", "dish", "Pizza,Pizza Margherita,Pizza Funghi", "pizza,margherita,cheese pizza", 240, 9.5, 8, 31, "pc:350,slice:120", "pc"],
-    ["pizzasalami", "dish", "Pizza Salami,Salamipizza,Pizza Tonno,Pizza Hawaii,Pizza Prosciutto", "pepperoni pizza,salami pizza,tuna pizza,hawaiian pizza,ham pizza", 260, 11, 11, 29, "pc:350,slice:120", "pc"],
+    ["pizza", "dish", "Pizza,Pizza Margherita,Margherita", "pizza,pizza margherita,margherita,cheese pizza", 240, 9.5, 8, 31, "pc:350,slice:120", "pc"],
+    ["pizzasalami", "dish", "Pizza Salami,Salamipizza", "pizza salami,pepperoni pizza,salami pizza", 260, 11, 11, 29, "pc:350,slice:120", "pc"],
     ["doner", "dish", "Döner,Döner Kebab,Dönertasche,Kebab", "doner,kebab,doner kebab", 215, 11, 10, 20, "pc:350", "pc"],
     ["durum", "dish", "Dürüm,Dürüm Döner,Yufka", "durum,doner wrap,kebab wrap", 200, 11, 9, 19, "pc:400", "pc"],
     ["donerbox", "dish", "Dönerbox,Döner Teller,Pommes Döner,Dönerteller", "doner box,kebab box,kebab plate", 220, 11, 12, 18, "portion:400", "portion"],
@@ -697,5 +778,37 @@
     ["stew", "dish", "Linsensuppe,Linseneintopf,Eintopf,Erbseneintopf,Bohneneintopf,Kartoffelsuppe", "lentil soup,stew,pea soup,bean stew,potato soup", 85, 5, 2.5, 10, "portion:400", "portion"],
     ["creamsoup", "dish", "Tomatensuppe,Kürbissuppe,Cremesuppe,Brokkolisuppe", "tomato soup,pumpkin soup,cream soup,broccoli soup", 55, 1.2, 3, 6, "portion:350", "portion"],
     ["ratatouille", "dish", "Ratatouille,Gemüsepfanne,Gemüsecurry", "ratatouille,vegetable stir-fry,vegetable curry", 60, 1.5, 3, 6, "portion:350", "portion"],
-    ["chickenrice", "dish", "Hähnchen mit Reis,Reis mit Hähnchen,Chicken Rice", "chicken and rice,chicken rice", 145, 12, 3, 18, "portion:400", "portion"]
+    ["chickenrice", "dish", "Hähnchen mit Reis,Reis mit Hähnchen,Chicken Rice", "chicken and rice,chicken rice", 145, 12, 3, 18, "portion:400", "portion"],
+    /* ---- 1.7: more dishes and sweets ---- */
+    ["pizzafunghi", "dish", "Pizza Funghi,Pilzpizza,Pizza mit Pilzen,Pizza Champignons", "pizza funghi,mushroom pizza", 225, 9.5, 7.5, 30, "pc:350,slice:120", "pc"],
+    ["pizzatonno", "dish", "Pizza Tonno,Thunfischpizza,Pizza mit Thunfisch", "pizza tonno,tuna pizza", 235, 12, 8, 29, "pc:350,slice:120", "pc"],
+    ["pizzahawaii", "dish", "Pizza Hawaii,Hawaiipizza", "pizza hawaii,hawaiian pizza", 228, 10, 7.5, 30, "pc:350,slice:120", "pc"],
+    ["pizzaprosciutto", "dish", "Pizza Prosciutto,Schinkenpizza,Pizza Schinken,Pizza Prosciutto e Funghi", "pizza prosciutto,ham pizza,ham and mushroom pizza", 235, 11.5, 8.5, 29, "pc:350,slice:120", "pc"],
+    ["pizza4f", "dish", "Pizza Quattro Formaggi,Vier-Käse-Pizza,Pizza 4 Käse", "pizza quattro formaggi,four cheese pizza", 285, 13, 13, 29, "pc:350,slice:120", "pc"],
+    ["pizzadiavola", "dish", "Pizza Diavola,Pizza scharf,Pizza Peperoni", "pizza diavola,spicy salami pizza", 275, 11, 12, 30, "pc:350,slice:120", "pc"],
+    ["pizzaveg", "dish", "Pizza Vegetaria,Pizza Vegetariana,Gemüsepizza,Pizza Verdure", "pizza vegetariana,veggie pizza,vegetable pizza", 205, 8, 6.5, 29, "pc:350,slice:120", "pc"],
+    ["pizzafrozen", "dish", "Tiefkühlpizza,TK-Pizza,Steinofenpizza", "frozen pizza", 250, 10, 10, 29, "pc:350,slice:120", "pc"],
+    ["calzone", "dish", "Calzone,Pizzatasche", "calzone", 245, 11, 9.5, 29, "pc:400", "pc"],
+    ["lahmacun", "dish", "Lahmacun,Türkische Pizza", "lahmacun,turkish pizza", 220, 10, 7, 29, "pc:200", "pc"],
+    ["pide", "dish", "Pide,Pide mit Käse,Pide mit Hackfleisch", "pide", 250, 11, 9, 31, "pc:350", "pc"],
+    ["borek", "dish", "Börek,Burek,Sigara Börek,Spinatbörek,Käsebörek", "borek,burek", 290, 9, 17, 25, "pc:150", "pc"],
+    ["gyoza", "dish", "Gyoza,Dumplings,Teigtaschen,Jiaozi,Dim Sum", "gyoza,dumplings,dim sum,potstickers", 200, 8, 7, 26, "pc:25", "pc"],
+    ["springroll", "dish", "Frühlingsrolle,Frühlingsrollen", "spring roll,spring rolls,egg roll", 230, 5, 11, 28, "pc:60", "pc"],
+    ["fishchips", "dish", "Fish and Chips,Fish & Chips,Backfisch mit Pommes", "fish and chips,fish n chips", 200, 9, 10, 19, "portion:400", "portion"],
+    ["nachoscheese", "dish", "Nachos mit Käse,Nachos überbacken,Nachos mit Käsesoße", "nachos with cheese,loaded nachos,cheese nachos", 300, 8, 17, 29, "portion:200", "portion"],
+    ["butterchicken", "dish", "Butter Chicken,Chicken Tikka Masala,Tikka Masala,Murgh Makhani", "butter chicken,chicken tikka masala,tikka masala", 140, 11, 8, 6, "portion:350", "portion"],
+    ["acaibowl", "dish", "Acai Bowl,Açaí-Bowl,Smoothie Bowl", "acai bowl,smoothie bowl", 110, 2, 3, 19, "portion:350", "portion"],
+    ["overnightoats", "dish", "Overnight Oats,Bircher Müsli,Birchermüsli", "overnight oats,bircher muesli", 150, 6, 4, 21, "portion:300", "portion"],
+    ["bigmac", "dish", "Big Mac,Doppelburger,Double Cheeseburger", "big mac,double cheeseburger,double burger", 250, 13, 13, 20, "pc:215", "pc"],
+    ["baklava", "sweet", "Baklava,Baklawa,Baklava mit Pistazien", "baklava,pistachio baklava", 430, 6, 24, 48, "pc:40", "pc"],
+    ["kunefe", "sweet", "Künefe,Kunefe,Kadayif,Kanafeh", "kunefe,kanafeh,kadayif", 330, 7, 17, 38, "portion:150", "portion"],
+    ["churros", "sweet", "Churros", "churros", 380, 5, 20, 44, "pc:30", "pc"],
+    ["pannacotta", "sweet", "Panna Cotta,Pannacotta", "panna cotta", 240, 3, 17, 19, "portion:120", "portion"],
+    ["cremebrulee", "sweet", "Crème brûlée,Creme Brulee", "creme brulee,crème brûlée", 300, 4, 24, 18, "portion:120", "portion"],
+    ["kaiserschmarrn", "sweet", "Kaiserschmarrn,Kaiserschmarren", "kaiserschmarrn,shredded pancake", 220, 7, 8, 30, "portion:300", "portion"],
+    ["macarons", "sweet", "Macarons,Macaron", "macarons,macaron", 410, 7, 17, 58, "pc:15", "pc"],
+    ["eclair", "sweet", "Eclair,Éclair,Liebesknochen,Windbeutel", "eclair,cream puff,profiterole", 260, 6, 15, 26, "pc:70", "pc"],
+    ["bubbletea", "drink", "Bubble Tea,Boba Tee,Milchtee", "bubble tea,boba tea,milk tea", 75, 0.8, 1.8, 14, "glass:500,cup:500", "glass"],
+    ["pastasaucebasil", "sauce", "Tomatensoße mit Basilikum,Sugo,Pastasauce Basilico,Napoletana,Tomatensauce Basilikum", "tomato basil sauce,basilico sauce,napoletana,sugo", 55, 1.5, 2.5, 6.5, "portion:125,glass:400", "portion"],
+    ["bolosauce", "sauce", "Bolognesesoße,Bolognese Sauce,Hackfleischsoße,Ragù", "bolognese sauce,meat sauce,ragu", 95, 6, 5, 6, "portion:150,glass:400", "portion"],
   ];

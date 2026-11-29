@@ -1,4 +1,4 @@
-/* PFT 1.6.0 – Texts (EN/DE), sports and exercises, helpers, storage (IndexedDB) and the data model. */
+/* PFT 1.7.0 – Texts (EN/DE), sports and exercises, helpers, storage (IndexedDB) and the data model. */
 "use strict";
   const VERSION = window.PFT_VERSION || "1.2.0";
 
@@ -14,7 +14,7 @@
     exercise: ["exercise", "exercises", "Übung", "Übungen"], set: ["set", "sets", "Satz", "Sätze"], rep: ["rep", "reps", "Wdh.", "Wdh."], run: ["run", "runs", "Lauf", "Läufe"],
     record: ["record", "records", "Rekord", "Rekorde"], week: ["week", "weeks", "Woche", "Wochen"], match: ["match", "matches", "Spiel", "Spiele"], goal: ["goal", "goals", "Tor", "Tore"],
     assist: ["assist", "assists", "Vorlage", "Vorlagen"], entry: ["entry", "entries", "Eintrag", "Einträge"], meal: ["meal", "meals", "Mahlzeit", "Mahlzeiten"], food: ["food", "foods", "Lebensmittel", "Lebensmittel"],
-    day: ["day", "days", "Tag", "Tage"], item: ["item", "items", "Zutat", "Zutaten"], level: ["level", "levels", "Stufe", "Stufen"], skill: ["skill", "skills", "Skill", "Skills"]
+    day: ["day", "days", "Tag", "Tage"], "session-day": ["training day", "training days", "Trainingstag", "Trainingstage"], point: ["point", "points", "Punkt", "Punkte"], item: ["item", "items", "Zutat", "Zutaten"], level: ["level", "levels", "Stufe", "Stufen"], skill: ["skill", "skills", "Skill", "Skills"]
   };
   let nf, nf1, nf0, dFmt, dateFmt, dayMonth, monthFmt, monthLong, monShort, wdShort;
   function setLocale() {

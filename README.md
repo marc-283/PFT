@@ -1,6 +1,27 @@
-# PFT – Personal Fitness Tracker · v1.6.0
+# PFT – Personal Fitness Tracker · v1.7.0
 
 Fitness-App im Look von PFM: schwarz, gelber Akzent, Barlow-Schrift, Startbildschirm, Wisch-Gesten. Läuft komplett offline auf dem Handy, alle Daten bleiben auf dem Gerät.
+
+## Neu in 1.7.0
+
+**Hochladen:** geändert sind `index.html`, `style.css`, `data.js`, `foods.js`, `views.js`, `app.js`, `sw.js` und `README.md`. **Neu ist `pdf.js`** (der PDF-Export) – unbedingt mit hochladen, neben `index.html`. Am einfachsten wieder den ganzen Ordnerinhalt hochladen. `manifest.webmanifest`, `zxing.min.js`, Icons, Schriften und Startbild sind unverändert.
+
+**Berichte – neu gebaut, wie in PFM**
+- **Zeitraum frei wählbar:** Monat, Quartal, Halbjahr, Jahr – oder **Frei** mit Von/Bis bzw. Schnellwahl (letzte 7, 30, 90 Tage, 6 Wochen, dieses Jahr). Verglichen wird mit dem Zeitraum davor oder dem Vorjahr.
+- **Als Story:** große Szenen, die sich beim Scrollen aufbauen – Trainingszeit, **Belastung & Erholung**, Vergleich, **wo du stärker wurdest**, Sportarten und harte Sätze pro Muskelgruppe (mit 10–20-Sätze-Band), **was du gegessen hast** (Ø kcal und Eiweiß pro Tag, Eiweiß pro kg, Makro-Verteilung, Kalorien pro Tag mit Ziellinie), Körpergewicht, „Zu beachten“ / „Gut gelaufen“ und am Ende die Diagramme (Trainingszeit und Volumen pro Woche bzw. Monat). Umschalter **Kurz · Ausführlich** (mit allen Tabellen).
+- **Belastung & Erholung:** Belastung = Minuten × Anstrengung (RPE, RIR oder ein typischer Wert). Verglichen werden die letzten 7 Tage mit deinem 4-Wochen-Schnitt (grüner Bereich 0,8–1,3), dazu Ruhetage, Serien ohne Pause, ob deine Übungen besser oder schlechter werden (bereinigt um die Reihenfolge), Sätze pro Muskelgruppe, Eiweiß und Kalorien. Daraus eine klare Aussage: **Weitermachen**, **Auf Erholung achten** oder **Gönn dir Ruhe** – eine Orientierung, keine medizinische Beratung.
+- **PDF-Export** wie in PFM: hell (Drucklook) oder dunkel (App-Design), Kurzbericht oder ausführlicher Bericht mit Deckblatt, Inhaltsverzeichnis, Kapiteln, Tabellen und allen Trainings im Anhang. Auf dem iPhone über „Teilen“ in Dateien sichern, mailen oder drucken. Funktioniert auch offline.
+
+**Essen**
+- **Portion mit beliebigem Faktor:** Im Mahlzeiten-Editor steht der Faktor jetzt in einem Feld – z. B. 1,15 eintippen; − / + springen weiter in den üblichen Schritten.
+- **Tippfehler werden verziehen:** „Hänchenbrust“, „Bananne“, „chiken breast“, „Brokoli“ werden erkannt. Marken wie „Barilla“ oder „Rewe“ stören nicht mehr („Barilla Tomato sauce“ → Tomatensoße).
+- **„Meintest du …“:** Wird etwas nicht erkannt, schlägt PFT bis zu drei ähnliche Lebensmittel vor – antippen, fertig. Auch in der Suche und in der Auswahl.
+- **31 neue Gerichte und Süßes**, z. B. Baklava, Künefe, Pizza Funghi/Tonno/Hawaii/Prosciutto/Quattro Formaggi/Diavola/Vegetaria, Calzone, Lahmacun, Pide, Börek, Gyoza, Frühlingsrollen, Butter Chicken, Fish & Chips, Panna Cotta, Kaiserschmarrn, Churros, Bubble Tea, Overnight Oats, Sugo und Bolognesesoße.
+
+**Training**
+- **Übungen per langem Druck verschieben:** Übungsnamen kurz gedrückt halten – alle Karten klappen zusammen – und nach oben oder unten ziehen. Antippen öffnet weiter das Menü.
+- **Die Zeit bleibt im Bild:** Zeit, Sätze und Volumen stehen in einer Leiste, die beim Scrollen oben stehen bleibt.
+- **„t“ beim Volumen erklärt:** t = Tonnen (1 t = 1.000 kg) – der Hinweis steht jetzt unter dem Diagramm.
 
 ## Neu in 1.6.0
 
@@ -112,7 +133,7 @@ Fitness-App im Look von PFM: schwarz, gelber Akzent, Barlow-Schrift, Startbildsc
 
 ## Auf GitHub aktualisieren
 
-Im bestehenden Repo **Add file → Upload files**, den kompletten Inhalt dieses Ordners hineinziehen – wichtig sind seit 1.4 auch `style.css`, `data.js`, `foods.js`, `views.js`, `app.js` und `zxing.min.js` – und committen (gleichnamige Dateien werden ersetzt, ältere Dateien müssen nicht gelöscht werden). GitHub Pages veröffentlicht nach ca. 1 Minute. Beim nächsten Öffnen mit Internet lädt die App die neue Version (neuer Cache-Name in `sw.js`); falls nicht sofort: App einmal komplett schließen und neu öffnen.
+Im bestehenden Repo **Add file → Upload files**, den kompletten Inhalt dieses Ordners hineinziehen – wichtig sind seit 1.4 auch `style.css`, `data.js`, `foods.js`, `views.js`, `app.js` und `zxing.min.js`, seit 1.7 auch `pdf.js` – und committen (gleichnamige Dateien werden ersetzt, ältere Dateien müssen nicht gelöscht werden). GitHub Pages veröffentlicht nach ca. 1 Minute. Beim nächsten Öffnen mit Internet lädt die App die neue Version (neuer Cache-Name in `sw.js`); falls nicht sofort: App einmal komplett schließen und neu öffnen.
 
 Erstmalig: neues *public* Repository anlegen, Dateien hochladen, **Settings → Pages → Deploy from a branch → `main` / `(root)`**.
 

@@ -1,4 +1,4 @@
-/* PFT 1.6.0 – Taps, sheets, gestures, timers, barcode scanner and app start. */
+/* PFT 1.7.0 – Taps, sheets, gestures, timers, barcode scanner and app start. */
 "use strict";
   const VIEWS = { hub: viewHub, train: viewTrain, prog: viewProg, body: viewBody, live: viewLive, session: viewSession, history: viewHistory, progress: viewProgress, exercise: viewExercise, workouts: viewTrain, tpl: viewTpl, sport: viewSport, settings: viewSettings, exlist: viewExlist, cali: viewCali, food: viewFood, meal: viewMeal, foods: viewFoods, mymeals: viewMyMeals, reports: viewReports, report: viewReport };
   const FAB = {
@@ -13,6 +13,7 @@
     charts = []; cmpCharts = [];
     root.innerHTML = (VIEWS[top.v] || viewHub)(top);
     root.classList.toggle("hub", top.v === "hub");
+    root.classList.toggle("live-view", top.v === "live"); root.classList.remove("reorder");
     document.body.classList.toggle("hubmode", top.v === "hub");
     // tab bar: hidden while you're in a workout or a meal (focus + no accidental leaving)
     const noTabs = top.v === "live" || top.v === "meal";
@@ -27,6 +28,7 @@
     charts.forEach((c) => drawChart($(c.id), { ...c.cfg, onScrub: (i) => scrubTo(c, i, $(c.id + "Val"), $(c.id + "Sub")) }));
     cmpCharts.forEach((c) => drawCmp($(c.id), c.cfg));
     if (state.full) renderFull();
+    if (top.v === "report") storyAttach(root); else if (storyIO) { storyIO.disconnect(); storyIO = null; }
     const fab = FAB[top.v], fabTxt = fab && fab[0]();
     $("fab").hidden = !fabTxt || !!rest;
     if (fabTxt) $("fabText").textContent = fabTxt;
@@ -315,6 +317,7 @@
       case "mi-step": { const [k, dir] = String(arg).split(":"), i = itemIdx(k); if (i == null) break; touchItem(stepItem(mealDraft.items[i], +dir)); refreshMeal(); break; }
       case "mi-del": { const i = itemIdx(arg); if (i != null) removeItem(i); break; }
       case "m-fx": setFx(+arg); break;
+      case "mi-sug": { const [k, id] = String(arg).split(":"), r = pendParse()[+k.slice(1)]; if (r && mealDraft && FOOD_BY.get(id)) { mealDraft.ov[r.key] = id; refreshMeal(); } break; }
       case "mt-add": logTpl(arg); break;
       case "mt-use": openTplMeal(arg, true); break;
       case "mt-edit": openTplMeal(arg, false); break;
@@ -351,7 +354,14 @@
       case "rep-type": state.repType = arg; render(); break;
       case "rep-cmp": state.repCmp = arg; render(); break;
       case "rep-metric": state.repMetric = arg; render(); break;
-      case "rep-open": { const p = periodFromId(arg); if (!p) break; markRep("repSeen", [p]); markRep("repNoted", [p]); go("report", p.id); break; }
+      case "rep-open": { const p = periodFromId(arg); if (!p) break; if (p.type !== "c") { markRep("repSeen", [p]); markRep("repNoted", [p]); } go("report", p.id); break; }
+      case "rep-go": { const top = state.stack[state.stack.length - 1], p = periodFromId(arg); if (!p || p.from > todayISO()) break; if (p.type !== "c") markRep("repSeen", [p]); top.p = p.id; render(); window.scrollTo(0, 0); break; }
+      case "rep-long": state.repLong = arg === "1"; lsSet(REP_LONG_KEY, state.repLong ? "1" : "0"); { const y0 = window.scrollY; render(); window.scrollTo(0, y0); } break;
+      case "pdf-theme": state.pdfTheme = arg === "dark" ? "dark" : "light"; lsSet(PDF_THEME_KEY, state.pdfTheme); document.querySelectorAll('[data-action="pdf-theme"]').forEach((b2) => b2.setAttribute("aria-pressed", String(b2.dataset.arg === state.pdfTheme))); break;
+      case "rep-pdf": repPdf(arg); break;
+      case "st-pdf": { const t = document.querySelector("#view .sc-pdf"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); break; }
+      case "rep-custom": { const f = $("repFrom"), t = $("repTo"); if (!f || !t || !f.value || !t.value) { toast(T("Pick both dates", "Beide Daten wählen")); break; } const p = mkCustom(f.value, minIso(t.value, todayISO())); state.repCustom = { from: p.from, to: p.to }; go("report", p.id); break; }
+      case "rep-preset": { const n = +arg, t = todayISO(), from = n ? addDays(t, -(n - 1)) : `${t.slice(0, 4)}-01-01`; state.repCustom = { from, to: t }; go("report", mkCustom(from, t).id); break; }
       case "rep-step": {
         const top = state.stack[state.stack.length - 1], p = periodFromId(top.p); if (!p) break;
         const q = periodShift(p, +arg); if (q.from > todayISO()) break;
@@ -453,6 +463,7 @@
     if (t.id === "foodQ") { state.foodQ = t.value; render(); return; }
     if (t.id === "mealText" && mealDraft) { mealDraft.text = t.value; refreshMeal(); return; }
     if (t.id === "mealName" && mealDraft) { mealDraft.name = t.value; return; }
+    if (t.id === "mFxIn" && mealDraft) { typeFx(parseNum(t.value)); return; }
     if (t.classList.contains("iqty") && mealDraft) {
       const k = t.dataset.k, i = k && k[0] === "c" ? +k.slice(1) : null, it = i != null ? mealDraft.items[i] : null, v = parseNum(t.value);
       if (it && v != null && v >= 0 && v < 100000) { touchItem(setItemQty(it, v)); refreshItemRow(k, it); }
@@ -480,6 +491,7 @@
     if (t.classList.contains("tpllv")) { const tp = tplById(state.stack[state.stack.length - 1].p), it = tp && tp.items[+t.dataset.i]; if (it) { it.lv = +t.value; persist(); render(); } return; }
     if (mealDraft && t.id === "mealDate") { mealDraft.date = t.value || todayISO(); return; }
     if (mealDraft && t.classList.contains("iqty")) { const it = mealDraft.items[+String(t.dataset.k).slice(1)]; if (it) t.value = fmtIn(it.qty); return; }
+    if (mealDraft && t.id === "mFxIn") { t.value = fmtIn(mealDraft.fx); return; }
     if (mealDraft && t.classList.contains("iunit")) { const i = itemIdx(t.dataset.k); if (i == null) return; const it = mealDraft.items[i]; setItemUnit(it, t.value); touchItem(it); refreshMeal(); return; }
     if (mealDraft && t.id === "mealTime") { mealDraft.time = t.value; return; }
   });
@@ -491,6 +503,84 @@
     const el = $("iq-c" + i); if (el) { el.focus(); try { el.select(); } catch { /* ignore */ } }
   });
   document.addEventListener("toggle", (ev) => { if (ev.target.id === "liveMore" && draft) { draft.moreOpen = ev.target.open; } }, true);
+
+  /* ================= 1.7: press and hold an exercise, then drag it up or down =================
+     After a short hold all cards fold to their name, the held one follows the finger, the others make room.
+     Letting go saves the new order (supersets that fall apart are dissolved). A plain tap still opens the menu. */
+  const reo = { timer: 0, on: false, sup: false };
+  const reoY = (ev) => (ev.touches && ev.touches[0] ? ev.touches[0].clientY : ev.changedTouches && ev.changedTouches[0] ? ev.changedTouches[0].clientY : ev.clientY);
+  function reoArm(ev) {
+    const head = ev.target.closest && ev.target.closest(".live-view .excard .exhead");
+    if (!head || !draft || ev.target.closest(".exbtns") || reo.on || (ev.touches && ev.touches.length > 1)) return;
+    const card = head.closest(".excard"), y = reoY(ev), x = ev.touches ? ev.touches[0].clientX : ev.clientX;
+    clearTimeout(reo.timer);
+    reo.start = { x, y, card };
+    reo.timer = setTimeout(() => reoBegin(card, reo.last != null ? reo.last : y), 380);
+    reo.last = null;
+  }
+  function reoBegin(card, y) {
+    if (!card.isConnected || !draft) return;
+    const view = $("view");
+    reo.on = true; reo.sup = true; reo.i = +card.dataset.ex;
+    try { if (navigator.vibrate) navigator.vibrate(12); } catch { /* ignore */ }
+    view.classList.add("reorder");
+    reo.cards = [...document.querySelectorAll("#view .excard")];
+    // bring the held card under the finger (the folded list is much shorter)
+    let r = card.getBoundingClientRect();
+    window.scrollBy(0, r.top + r.height / 2 - y);
+    r = card.getBoundingClientRect();
+    reo.base = y - (r.top + r.height / 2);
+    reo.y0 = y; reo.sy0 = window.scrollY; reo.y = y;
+    reo.mid = reo.cards.map((c) => { const q = c.getBoundingClientRect(); return q.top + q.height / 2 + window.scrollY; });
+    reo.h = r.height; reo.step = reo.cards.length > 1 ? Math.abs(reo.mid[1] - reo.mid[0]) : r.height + 12;
+    reo.target = reo.i;
+    card.classList.add("lift");
+    reoMove(y);
+    reoAuto();
+  }
+  function reoMove(y) {
+    reo.y = y;
+    const off = reo.base + (y - reo.y0) + (window.scrollY - reo.sy0), cy = reo.mid[reo.i] + off;
+    reo.cards[reo.i].style.transform = `translateY(${off.toFixed(1)}px)`;
+    let t = 0; reo.mid.forEach((m, j) => { if (j !== reo.i && m < cy) t++; });
+    reo.target = t;
+    reo.cards.forEach((c, j) => { if (j === reo.i) return; const sh = reo.i < j && j <= t ? -reo.step : t <= j && j < reo.i ? reo.step : 0; c.style.transform = sh ? `translateY(${sh}px)` : ""; });
+  }
+  function reoAuto() {
+    if (!reo.on) return;
+    const vh = window.innerHeight, edge = 70, v = reo.y < edge ? -Math.ceil((edge - reo.y) / 6) : reo.y > vh - edge ? Math.ceil((reo.y - (vh - edge)) / 6) : 0;
+    if (v) { window.scrollBy(0, v); reoMove(reo.y); }
+    reo.raf = requestAnimationFrame(reoAuto);
+  }
+  function reoEnd(cancel) {
+    clearTimeout(reo.timer);
+    if (!reo.on) return;
+    reo.on = false; cancelAnimationFrame(reo.raf);
+    const from = reo.i, to = reo.target, L = draft && draft.ex;
+    $("view").classList.remove("reorder");
+    if (!cancel && L && to !== from && L[from]) {
+      const [x] = L.splice(from, 1); L.splice(to, 0, x); fixSS(L);
+      state.armed = null; state.rirOpen = null; saveDraft();
+      toast(T(`Moved to place ${to + 1}`, `Verschoben auf Platz ${to + 1}`));
+    }
+    render();
+    if (!cancel && to !== from) requestAnimationFrame(() => { const el = document.querySelector(`.excard[data-ex="${to}"]`); if (el) el.scrollIntoView({ block: "center" }); });
+    setTimeout(() => { reo.sup = false; }, 450);
+  }
+  document.addEventListener("touchstart", reoArm, { passive: true });
+  document.addEventListener("touchmove", (ev) => {
+    if (reo.on) { ev.preventDefault(); reoMove(reoY(ev)); return; }
+    if (reo.start) { const t = ev.touches[0]; if (Math.hypot(t.clientX - reo.start.x, t.clientY - reo.start.y) > 9) { clearTimeout(reo.timer); reo.start = null; } }
+  }, { passive: false });
+  document.addEventListener("touchend", () => { reo.start = null; reoEnd(false); });
+  document.addEventListener("touchcancel", () => { reo.start = null; reoEnd(true); });
+  // mouse (desktop): the same with a held button
+  document.addEventListener("mousedown", (ev) => { if (ev.button === 0 && !("ontouchstart" in window && ev.sourceCapabilities && ev.sourceCapabilities.firesTouchEvents)) reoArm(ev); });
+  document.addEventListener("mousemove", (ev) => { if (reo.on) reoMove(ev.clientY); else if (reo.start && Math.hypot(ev.clientX - reo.start.x, ev.clientY - reo.start.y) > 9) { clearTimeout(reo.timer); reo.start = null; } });
+  document.addEventListener("mouseup", () => { reo.start = null; reoEnd(false); });
+  // the tap that ends a drag must not open the exercise menu
+  document.addEventListener("click", (ev) => { if (reo.sup || reo.on) { ev.preventDefault(); ev.stopPropagation(); } }, true);
+  document.addEventListener("contextmenu", (ev) => { if (ev.target.closest && ev.target.closest(".live-view .exhead")) ev.preventDefault(); });
 
   /* ================= Sheets ================= */
   const SHEETS = ["startSheet", "pickSheet", "exSheet", "xmSheet", "actSheet", "foodSheet", "fpickSheet", "leaveSheet", "wSheet", "restSheet", "noteSheet", "plateSheet"];
@@ -972,7 +1062,7 @@
     showSheet("fpickSheet");
   }
   function renderFoodPick() {
-    const q = $("fpickQ").value.trim(), list = q ? searchFoods(q, 30) : FOODS.slice(0, 30);
+    const q = $("fpickQ").value.trim(), hits = q ? searchFoods(q, 30) : FOODS.slice(0, 30), list = hits.length || !q ? hits : suggestFoods(q, 5);
     $("fpickList").innerHTML = (list.map((x) => `<button type="button" class="pickrow" data-action="fpick-choose" data-arg="${esc(x.id)}">${badge(foodName(x), x.own ? "#FFE83A" : "#7CF2C9")}<span class="main"><span class="t1">${esc(foodName(x))}${x.own ? ` <span class="tag">${esc(T("Own", "Eigene"))}</span>` : ""}</span><span class="t2">${nf0.format(x.kcal)} kcal · ${esc(macroLine1(x))} g ${esc(T("per 100 g", "pro 100 g"))}</span></span><span></span></button>`).join("") || `<p class="hint" style="padding:14px 0">${esc(T("Nothing found in the app.", "In der App nichts gefunden."))}</p>`)
       + `<div class="offbox" id="fpickOff">${offBlockHTML("pick", q)}</div>`;
   }
