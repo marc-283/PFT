@@ -1,4 +1,4 @@
-/* PFT 1.7.0 – Texts (EN/DE), sports and exercises, helpers, storage (IndexedDB) and the data model. */
+/* PFT 1.8.0 – Texts (EN/DE), sports and exercises, helpers, storage (IndexedDB) and the data model. */
 "use strict";
   const VERSION = window.PFT_VERSION || "1.2.0";
 
@@ -46,19 +46,19 @@
   const GROUPS = ["Brust", "Rücken", "Schultern", "Beine", "Po", "Bizeps", "Trizeps", "Bauch", "Ganzkörper"];
   const GROUP_EN = { "Brust": "Chest", "Rücken": "Back", "Schultern": "Shoulders", "Beine": "Legs", "Po": "Glutes", "Bizeps": "Biceps", "Trizeps": "Triceps", "Bauch": "Core", "Ganzkörper": "Full body" };
   const groupName = (g) => (LANG === "de" ? g : GROUP_EN[g] || g);
-  const GROUP_COLORS = { "Brust": "#FF5FA8", "Rücken": "#3FA9FF", "Schultern": "#C77DFF", "Beine": "#2EE6D6", "Po": "#FFB4A2", "Bizeps": "#FF8A3D", "Trizeps": "#F5C04A", "Bauch": "#7FD1FF", "Ganzkörper": "#D4D4D8" };
+  const GROUP_COLORS = { "Brust": "#EB9871", "Rücken": "#71AFEB", "Schultern": "#7571EB", "Beine": "#71EBBC", "Po": "#EB71B4", "Bizeps": "#D2EB71", "Trizeps": "#EBC871", "Bauch": "#71D7EB", "Ganzkörper": "#DF71EB" };  /* 1.8: golden-angle family around petrol, same saturation and brightness */
   const kindText = (k) => (k === "kg" ? T("Weight × reps", "Gewicht × Wdh.") : k === "bw" ? T("Bodyweight", "Körpergewicht") : T("Hold time", "Haltezeit"));
   const kindShort = (k) => (k === "kg" ? T("kg × reps", "kg × Wdh.") : k === "bw" ? T("bodyweight", "Körpergewicht") : T("hold time", "Haltezeit"));
   const kindHint = (k) => (k === "kg" ? T("Weight and reps per set – e.g. bench press.", "Gewicht und Wiederholungen pro Satz – z. B. Bankdrücken.")
     : k === "bw" ? T("Reps, optionally with added weight – e.g. pull-ups.", "Wiederholungen, optional mit Zusatzgewicht – z. B. Klimmzüge.")
       : T("Seconds per set – e.g. plank or handstand.", "Sekunden pro Satz – z. B. Plank oder Handstand."));
   const SPORTS = {
-    gym: { en: "Gym", de: "Gym", color: "#FFE83A", ab: "Gy" },
-    cali: { en: "Calisthenics", de: "Calisthenics", color: "#2EE6D6", ab: "Ca" },
-    run: { en: "Running", de: "Laufen", color: "#3FA9FF", ab: "Ru", abDe: "La", types: ["Locker", "Tempo", "Intervalle", "Langer Lauf", "Wettkampf"] },
-    hyrox: { en: "Hyrox", de: "Hyrox", color: "#FF8A3D", ab: "Hy", types: ["Training", "Simulation", "Wettkampf"] },
-    fb: { en: "Football", de: "Fußball", color: "#30D97F", ab: "Fo", abDe: "Fu", types: ["Training", "Spiel"] },
-    other: { en: "Other", de: "Sonstiges", color: "#C77DFF", ab: "Ot", abDe: "So" }
+    gym: { en: "Gym", de: "Gym", color: "#249CB2", ab: "Gy" },
+    cali: { en: "Calisthenics", de: "Calisthenics", color: "#71EBBC", ab: "Ca" },
+    run: { en: "Running", de: "Laufen", color: "#71AFEB", ab: "Ru", abDe: "La", types: ["Locker", "Tempo", "Intervalle", "Langer Lauf", "Wettkampf"] },
+    hyrox: { en: "Hyrox", de: "Hyrox", color: "#EB9871", ab: "Hy", types: ["Training", "Simulation", "Wettkampf"] },
+    fb: { en: "Football", de: "Fußball", color: "#90EB71", ab: "Fo", abDe: "Fu", types: ["Training", "Spiel"] },
+    other: { en: "Other", de: "Sonstiges", color: "#DF71EB", ab: "Ot", abDe: "So" }
   };
   const sportName = (k) => (SPORTS[k] ? SPORTS[k][LANG] : k);
   const sportAb = (k) => (LANG === "de" && SPORTS[k].abDe) || SPORTS[k].ab;
@@ -155,7 +155,7 @@
      Meal items of built-in foods are saved as id + grams only; values come from the food list when loading. */
   const KEY = "pft.data.v1", DRAFT_KEY = "pft.draft.v1", REST_KEY = "pft.rest.v1", BACKUP_KEY = "pft.backup", OPEN_KEY = "pft.open";
   const IDB_NAME = "pft", IDB_STORE = "kv", IDB_KEY = "data";
-  const blank = () => ({ sessions: [], templates: [], exercises: [], meals: [], mealTpls: [], foods: [], weights: [], settings: { rest: 90, sound: true, exOver: {}, goals: { kcal: 0, p: 0, pMode: "fixed", pPerKg: 1.8 }, hide: {}, exNotes: {}, rir: false, adjView: "adj" } });
+  const blank = () => ({ sessions: [], templates: [], exercises: [], meals: [], mealTpls: [], foods: [], weights: [], settings: { rest: 90, sound: true, exOver: {}, goals: { kcal: 0, p: 0, pMode: "fixed", pPerKg: 1.8 }, hide: {}, exNotes: {}, rir: false, adjView: "adj", haptics: true } });
   let db = blank(), draft = null, rest = null, ver = 0;
   let idb = null, storeMode = "ls", saveChain = Promise.resolve(), saveFails = 0, lsCopy = false, idbRetryAt = 0, partial = false;
   const readJSON = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -173,7 +173,7 @@
       mealTpls: Array.isArray(s.mealTpls) ? s.mealTpls.filter((t) => t && t.id && Array.isArray(t.items)).map((t) => ({ ...t, name: String(t.name || ""), items: t.items.filter(Boolean).map(migItem) })) : [],
       foods: Array.isArray(s.foods) ? s.foods.filter((f) => f && f.id && f.name) : [],
       weights: [...byDay.values()].sort((a, c) => a.date.localeCompare(c.date)),
-      settings: { ...b.settings, ...st, exOver: { ...(st.exOver || {}) }, goals: { ...b.settings.goals, ...(st.goals || {}) }, hide: { ...(st.hide || {}) }, exNotes: cleanNotes(st.exNotes), rir: st.rir === true, adjView: st.adjView === "real" ? "real" : "adj" }
+      settings: { ...b.settings, ...st, exOver: { ...(st.exOver || {}) }, goals: { ...b.settings.goals, ...(st.goals || {}) }, hide: { ...(st.hide || {}) }, exNotes: cleanNotes(st.exNotes), rir: st.rir === true, adjView: st.adjView === "real" ? "real" : "adj", haptics: st.haptics !== false }
     };
   }
   /* ---------- IndexedDB, wrapped in promises ---------- */
@@ -334,7 +334,30 @@
   const queueDraftSave = () => { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 400); };
   let tplTimer = 0;
   const queuePersist = () => { clearTimeout(tplTimer); tplTimer = setTimeout(persist, 400); };
-  const STANDALONE = (() => { try { return matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; } catch { return false; } })();
+  /* 1.8 · inside the native iPhone app (Capacitor wrapper) – counts as installed, files go through the share sheet */
+  const NATIVE = (() => { try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch { return false; } })();
+  const STANDALONE = (() => { try { return NATIVE || matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; } catch { return false; } })();
+  /* native app: write the file into the app's cache and open the iOS share sheet (Safari's download link doesn't exist there).
+     Needs the plugins @capacitor/filesystem and @capacitor/share. Returns "shared", "aborted" or null (not available). */
+  /* a native plugin: from Capacitor.Plugins, or registered on first use (no bundler needed) – null in the browser */
+  const capCache = {};
+  function capPlugin(name) {
+    if (name in capCache) return capCache[name];
+    let r = null;
+    try { const C = window.Capacitor; if (C) r = (C.Plugins && C.Plugins[name]) || (C.registerPlugin && (!C.isPluginAvailable || C.isPluginAvailable(name)) ? C.registerPlugin(name) : null); } catch { r = null; }
+    return (capCache[name] = r);
+  }
+  async function nativeShare(name, data) {
+    const FS = NATIVE && capPlugin("Filesystem"), SH = NATIVE && capPlugin("Share"); if (!FS || !SH) return null;
+    let payload, enc = null;
+    if (typeof data === "string") { payload = data; enc = "utf8"; }
+    else { const u = data instanceof Uint8Array ? data : new Uint8Array(data); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); payload = btoa(s); }
+    try {
+      const r = await FS.writeFile({ path: name, data: payload, directory: "CACHE", ...(enc ? { encoding: enc } : {}) });
+      await SH.share({ title: name, url: r.uri });
+      return "shared";
+    } catch (e) { return /cancel/i.test(String(e && (e.message || e))) ? "aborted" : null; }
+  }
   const deviceName = /iPhone/.test(navigator.userAgent) ? "iPhone" : /iPad/.test(navigator.userAgent) ? "iPad" : T("device", "Gerät");
 
   /* ================= Exercises ================= */

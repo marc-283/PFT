@@ -1,6 +1,36 @@
-# PFT – Personal Fitness Tracker · v1.7.0
+# PFT – Personal Fitness Tracker · v1.8.0
 
-Fitness-App im Look von PFM: schwarz, gelber Akzent, Barlow-Schrift, Startbildschirm, Wisch-Gesten. Läuft komplett offline auf dem Handy, alle Daten bleiben auf dem Gerät.
+Fitness-App im Look von PFM: fast schwarz, **Petrol** als Hauptfarbe, **Gelb** als Akzent, Barlow-Schrift, Startbildschirm, Wisch-Gesten und Haptik. Läuft komplett offline auf dem Handy, alle Daten bleiben auf dem Gerät.
+
+## Neu in 1.8.0
+
+**Hochladen:** diesmal **den ganzen Ordnerinhalt** hochladen – geändert sind `index.html`, `style.css`, `data.js`, `foods.js` (nur die Versionszeile), `views.js`, `app.js`, `pdf.js`, `sw.js`, `manifest.webmanifest`, `README.md` und die **Icons** (`icons/icon-192.png`, `icons/icon-512.png`, `icons/apple-touch-icon.png`). Neu ist `icons/icon-1024.png` (für die spätere App-Store-Version) und `NATIVE-APP.md` (Anleitung Xcode/App Store). `zxing.min.js`, Schriften und Startbild sind unverändert. **Das neue Icon auf dem Home-Bildschirm:** iOS übernimmt es erst, wenn du PFT vom Home-Bildschirm löschst und neu hinzufügst – vorher unbedingt **Mehr → Backup sichern**, denn mit dem Löschen sind die Daten der Web-App weg (danach Backup laden).
+
+**Neues Design – Farbformel „goldener Schnitt“**
+- **Petrol** (#249CB2) ist die Hauptfarbe: Links, Hinweise, Diagramme, ausgewählte Chips und Tage, Kalender. **Gelb** (#F2D830, Hauptfarbe − 137,5°) bleibt der Akzent für das Wichtigste: Hauptknöpfe, aktiver Tab, Rekorde, laufende Uhr. Dazu helles Petrol (#8FC4CF) und dunkles Petrol (#0E3C45); Hintergründe und Grautöne sind leicht petrol getönt. Verteilung 60 % neutral · 30 % Petrol · 10 % Gelb.
+- Sportarten, Muskelgruppen, Mahlzeiten und Makros bekommen Farben aus derselben Formel (immer 137,5° weiter) – sie passen zusammen und sind gut unterscheidbar. Eiweiß ist jetzt überall Blau, Fett Lachs, Kohlenhydrate Bernstein.
+- **Neues App-Icon** (dunkles Petrol, P·F·T mit gelbem F, Hantel) und Statusleiste/Startfarbe im neuen Ton.
+
+**Bedienung – weicher und schneller**
+- **Haptik:** leichtes Ticken beim Abhaken eines Satzes, Tab-Wechsel, Auswahl-Chips, Rekorden, Speichern und beim Wischen zurück. Auf dem iPhone in Safari ab iOS 18, in der späteren App über die Taptic Engine. Abschaltbar unter **Mehr → Haptisches Feedback**.
+- **Tab nochmal antippen = einen Schritt zurück:** Bist du in einem Tab tiefer drin (z. B. Fortschritt → Übung → Training), bringt dich jeder Tipp auf den Tab eine Ebene zurück; ganz oben scrollt er an den Anfang.
+- **Zurück zum Tab, von dem du kamst:** Öffnest du z. B. einen Bericht von „Heute“ aus, führt Zurück (Pfeil, Wischen oder Tab) wieder zu „Heute“.
+- **Wischen von links nach rechts** geht eine Ebene zurück – jetzt auch aus der Bildschirmmitte, mit weniger Kraft und schräger, der vorige Bildschirm ist darunter sichtbar. Ein schneller kurzer Wisch reicht.
+- **Knöpfe geben nach:** alles Antippbare federt unter dem Finger leicht ein und wieder zurück; Zurück gleitet von links herein, Vor von rechts.
+- **Inhalte erscheinen beim Scrollen:** Auf einem neuen Bildschirm bauen sich die Blöcke nacheinander auf, weiter unten liegende gleiten beim Scrollen herein; lange Listen Zeile für Zeile. Wird derselbe Bildschirm neu gezeichnet (Filter, Satz abgehakt), steht alles sofort da. Mit „Bewegung reduzieren“ in iOS aus.
+
+**Berichte – mehr Auswertung**
+- **Rhythmus:** Ø Trainingstage pro Woche, aktive Tage, längste Serie und längste Pause, Tageszeit („meist abends“). **Trainingskalender:** beim Monat ein Kalenderblatt mit Punkten je Sportart, bei längeren Zeiträumen ein Jahresraster – je heller, desto mehr Belastung. Dazu **Einheiten pro Wochentag** mit deinem stärksten Tag in Gelb.
+- **Kraftkurven:** deine drei häufigsten Übungen (möglichst aus verschiedenen Muskelgruppen) als Kurve über den Zeitraum – bereinigt um die Reihenfolge, mit gestrichelter Trendlinie, Veränderung in % und pro Woche (z. B. „+1,1 kg pro Woche“).
+- **Balance Drücken · Ziehen · Beine · Rumpf:** ein Balken mit den Anteilen, das Verhältnis Drücken : Ziehen und eine klare Empfehlung, z. B. „Ziehen kommt zu kurz – rund 10 Sätze Rücken oder Bizeps mehr pro Woche“ oder „Beine kommen zu kurz“. Steht auch unter „Zu beachten“ / „Gut gelaufen“.
+- **Werte antippen:** jeder Balken, Punkt und Kalendertag zeigt beim Antippen ein Etikett mit den Zahlen (Tag, Training, Dauer, kcal und Makros, Vergleichswert …).
+- In der Zusammenfassung steht dein häufigster Trainingstag und die Tageszeit.
+- **PDF:** der ausführliche Bericht enthält Balance, Rhythmus (Kalender + Wochentage) und die Kraftkurven. Pfeile (→, ↑, ↓) werden im PDF jetzt richtig gedruckt (vorher „?“).
+
+**Vorbereitet für die echte iPhone-App**
+- Läuft PFT später in Xcode als App (Capacitor), erkennt es das: Backup, CSV und PDF gehen über das iOS-Teilen-Menü (Dateien, AirDrop, Mail), die Haptik über die Taptic Engine, der Hinweis „Nur im Browser“ verschwindet. Anleitung und App-Store-Infos: **NATIVE-APP.md**.
+
+Backups aus 1.3 bis 1.7 laden weiter.
 
 ## Neu in 1.7.0
 
@@ -133,13 +163,17 @@ Fitness-App im Look von PFM: schwarz, gelber Akzent, Barlow-Schrift, Startbildsc
 
 ## Auf GitHub aktualisieren
 
-Im bestehenden Repo **Add file → Upload files**, den kompletten Inhalt dieses Ordners hineinziehen – wichtig sind seit 1.4 auch `style.css`, `data.js`, `foods.js`, `views.js`, `app.js` und `zxing.min.js`, seit 1.7 auch `pdf.js` – und committen (gleichnamige Dateien werden ersetzt, ältere Dateien müssen nicht gelöscht werden). GitHub Pages veröffentlicht nach ca. 1 Minute. Beim nächsten Öffnen mit Internet lädt die App die neue Version (neuer Cache-Name in `sw.js`); falls nicht sofort: App einmal komplett schließen und neu öffnen.
+Im bestehenden Repo **Add file → Upload files**, den kompletten Inhalt dieses Ordners hineinziehen – wichtig sind seit 1.4 auch `style.css`, `data.js`, `foods.js`, `views.js`, `app.js` und `zxing.min.js`, seit 1.7 auch `pdf.js`, seit 1.8 der Ordner `icons/` und `NATIVE-APP.md` – und committen (gleichnamige Dateien werden ersetzt, ältere Dateien müssen nicht gelöscht werden). GitHub Pages veröffentlicht nach ca. 1 Minute. Beim nächsten Öffnen mit Internet lädt die App die neue Version (neuer Cache-Name in `sw.js`); falls nicht sofort: App einmal komplett schließen und neu öffnen.
 
 Erstmalig: neues *public* Repository anlegen, Dateien hochladen, **Settings → Pages → Deploy from a branch → `main` / `(root)`**.
 
 ## Aufs iPhone holen
 
 Link in **Safari** öffnen → **Teilen → Zum Home-Bildschirm**. Die Home-Bildschirm-App hat ihren eigenen Speicher – ab und zu **Mehr → Backup sichern** (z. B. in iCloud Drive).
+
+## Als echte iPhone-App
+
+PFT lässt sich mit Xcode und Capacitor in eine echte iOS-App packen – für dein iPhone kostenlos (Signatur 7 Tage gültig), für Freunde über TestFlight bzw. öffentlich im App Store mit dem Apple Developer Program (99 USD/Jahr). Schritt-für-Schritt-Anleitung, Kosten, Prüfregeln und Datenübernahme: **NATIVE-APP.md**.
 
 ## Kurzbefehle
 

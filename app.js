@@ -1,4 +1,4 @@
-/* PFT 1.7.0 – Taps, sheets, gestures, timers, barcode scanner and app start. */
+/* PFT 1.8.0 – Taps, sheets, gestures, timers, barcode scanner and app start. */
 "use strict";
   const VIEWS = { hub: viewHub, train: viewTrain, prog: viewProg, body: viewBody, live: viewLive, session: viewSession, history: viewHistory, progress: viewProgress, exercise: viewExercise, workouts: viewTrain, tpl: viewTpl, sport: viewSport, settings: viewSettings, exlist: viewExlist, cali: viewCali, food: viewFood, meal: viewMeal, foods: viewFoods, mymeals: viewMyMeals, reports: viewReports, report: viewReport };
   const FAB = {
@@ -21,14 +21,18 @@
     $("tabbar").hidden = noTabs;
     document.querySelectorAll("#tabbar [data-tab]").forEach((b) => { const on = b.dataset.tab === state.tab; b.setAttribute("aria-current", on ? "page" : "false"); b.classList.toggle("on", on); });
     const nb = $("tabbar").querySelector('[data-tab="prog"] .ndot'); if (nb) nb.hidden = !newReports("repNoted").length;
-    root.classList.remove("enter");
+    root.classList.remove("enter", "goback");
+    const key = `${state.tab}|${state.stack.length}|${top.v}|${top.p || ""}`, fresh = key !== revKey && !state.backNav; revKey = key; state.backNav = false;
     if (state.enter) { void root.offsetWidth; root.classList.add("enter"); state.enter = false; }
+    else if (state.goback) { void root.offsetWidth; root.classList.add("goback"); }
+    state.goback = false;
     const newRow = root.querySelector(".chiprow"); if (newRow) newRow.scrollLeft = keepScroll;
     if (focusId && root.contains($(focusId))) { const el = $(focusId); el.focus({ preventScroll: true }); if (caret && el.setSelectionRange) try { el.setSelectionRange(caret[0], caret[1]); } catch { /* not a text field */ } }
     charts.forEach((c) => drawChart($(c.id), { ...c.cfg, onScrub: (i) => scrubTo(c, i, $(c.id + "Val"), $(c.id + "Sub")) }));
     cmpCharts.forEach((c) => drawCmp($(c.id), c.cfg));
     if (state.full) renderFull();
     if (top.v === "report") storyAttach(root); else if (storyIO) { storyIO.disconnect(); storyIO = null; }
+    revealAttach(root, top, fresh);
     const fab = FAB[top.v], fabTxt = fab && fab[0]();
     $("fab").hidden = !fabTxt || !!rest;
     if (fabTxt) $("fabText").textContent = fabTxt;
@@ -47,10 +51,90 @@
     setLocale(); applyStatic(); buildEx(); buildFoodIndex(); ver++; render(); placeSplash(true);
   }
 
+  /* ================= 1.8: haptics =================
+     In the native app (Capacitor) the Taptic Engine; on Android a short vibration; in Safari on the iPhone (iOS 18+)
+     a hidden system switch gives a light tick – it only works inside a tap, so every call comes from a tap handler. */
+  let hapLabel = null;
+  function haptic(kind) {
+    if (db && db.settings && db.settings.haptics === false) return;
+    try {
+      const H = capPlugin("Haptics");
+      if (H) {
+        if (kind === "success" || kind === "warning" || kind === "error") H.notification({ type: kind.toUpperCase() });
+        else if (kind === "select" && H.selectionStart) { H.selectionStart(); H.selectionChanged(); H.selectionEnd(); }
+        else H.impact({ style: kind === "heavy" ? "HEAVY" : kind === "medium" ? "MEDIUM" : "LIGHT" });
+        return;
+      }
+      if (navigator.vibrate && !/iP(hone|ad|od)/.test(navigator.userAgent)) { navigator.vibrate(kind === "success" ? [12, 60, 18] : kind === "medium" || kind === "heavy" ? 16 : 8); return; }
+      if (!hapLabel) { hapLabel = document.createElement("label"); hapLabel.setAttribute("aria-hidden", "true"); hapLabel.style.cssText = "position:fixed;left:-200px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none"; hapLabel.innerHTML = '<input type="checkbox" switch tabindex="-1">'; document.body.appendChild(hapLabel); }
+      if (!hapLabel.dataset.quiet) { hapLabel.dataset.quiet = "1"; hapLabel.addEventListener("click", (e) => e.stopPropagation()); }   // the tick's own clicks stay out of the app's tap handling
+      hapLabel.click();
+    } catch { /* no haptics here */ }
+  }
+  /* which taps get a tick: choices, toggles and the moments that matter – not every button */
+  const HAPTIC = { "set-done": "medium", "rir-pick": "select", "prog-seg": "select", "p-group": "select", "p-adj": "select", "rep-cmp": "select", "rep-long": "select", "pdf-theme": "select", "rep-type": "select", "meal-save": "success", "finish": "success", "w-save": "success", "m-fx": "select", "mi-sug": "select" };
+
+  /* ================= 1.8: content appears while you scroll =================
+     On a new screen the first blocks come in one after another; blocks further down fade up when they scroll into view.
+     A re-render of the same screen (a tap on a filter, a ticked set) shows everything at once – no flicker. */
+  let revIO = null, revKey = null;
+  function revealAttach(root, top, fresh) {
+    if (revIO) { revIO.disconnect(); revIO = null; }
+    const reduce = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+    if (!fresh || reduce || !("IntersectionObserver" in window) || ["live", "meal", "report"].includes(top.v)) return;
+    // blocks of the screen; a tall block (a long list) is split into its rows, so every row comes in on its own
+    const vh = window.innerHeight, els = [];
+    const take = (el, depth) => {
+      const h = el.offsetHeight; if (!h) return;
+      const kids = [...el.children].filter((k) => k.matches(".row, .grow, .navrow, .card, .hrow, .tplline, .tile, .todaycard, .sec, section, .tablewrap, .chartbox, .calendar, .kpis"));
+      if (h > vh * 0.9 && kids.length >= 2 && depth < 3) { for (const k of kids) take(k, depth + 1); return; }
+      els.push(el);
+    };
+    for (const el of root.children) if (!el.matches(".backbar, .vtitle, h1, script, .story")) take(el, 0);
+    let k = 0;
+    revIO = new IntersectionObserver((list) => {
+      let j = 0;
+      for (const e of list) { if (!e.isIntersecting) continue; e.target.style.setProperty("--rd", `${Math.min(j++, 6) * 45}ms`); e.target.classList.add("rv-in"); revIO.unobserve(e.target); }
+    }, { rootMargin: "0px 0px -4% 0px", threshold: 0.06 });
+    for (const el of els) {
+      const r = el.getBoundingClientRect();
+      if (r.top < vh) { el.style.setProperty("--rd", `${Math.min(k++, 8) * 38}ms`); el.classList.add("rv-first"); continue; }
+      el.classList.add("rv-wait"); revIO.observe(el);
+    }
+  }
+
+
+  /* ===== 1.8: tap a bar, point or day in a report chart → a small label with the values ===== */
+  let tipOn = null;
+  function tipClose() {
+    if (!tipOn) return;
+    tipOn.box.remove(); tipOn.grp.classList.remove("tipping"); tipOn.grp.querySelectorAll(".on").forEach((el) => el.classList.remove("on"));
+    tipOn = null;
+  }
+  function tipShow(hit) {
+    const host = hit.closest("[data-tiphost]"), grp = hit.closest("svg") || hit.parentElement; if (!host) return;
+    const same = tipOn && tipOn.hit === hit; tipClose(); if (same) return;
+    const lines = (hit.dataset.tip || "").split("|"), box = document.createElement("div");
+    box.className = "st-tip"; box.innerHTML = `<b>${esc(lines[0])}</b>${lines.slice(1).map((l) => `<span>${esc(l)}</span>`).join("")}`;
+    host.appendChild(box);
+    const i = hit.dataset.i; grp.classList.add("tipping");
+    grp.querySelectorAll(`[data-i="${i}"]`).forEach((el) => el.classList.add("on"));
+    const hr = hit.getBoundingClientRect(), H = host.getBoundingClientRect(), bw = box.offsetWidth;
+    box.style.left = `${Math.round(clamp(hr.left + hr.width / 2 - H.left, bw / 2 + 2, H.width - bw / 2 - 2))}px`;
+    box.style.top = `${Math.round(Math.max(-box.offsetHeight - 6, hr.top - H.top - box.offsetHeight - 8))}px`;
+    tipOn = { hit, box, grp };
+    haptic("select");
+  }
+  document.addEventListener("click", (ev) => {
+    const hit = ev.target.closest && ev.target.closest("[data-tip]");
+    if (hit) { tipShow(hit); return; }
+    if (tipOn && !(ev.target.closest && ev.target.closest(".st-tip"))) tipClose();
+  });
+
   /* ================= Navigation ================= */
   function go(v, p, extra) {
     const cur = state.stack[state.stack.length - 1];
-    cur.scroll = window.scrollY; cur.snap = $("view").innerHTML; cur.snapCls = $("view").className.replace(/\benter\b/, "").trim();
+    cur.scroll = window.scrollY; cur.snap = $("view").innerHTML; cur.snapCls = $("view").className.replace(/\b(enter|goback)\b/g, "").trim();
     state.stack.push({ v, p, ...(extra || {}) }); state.enter = true; state.armed = null; state.histN = 60; state.exAll = false;
     render(); window.scrollTo(0, 0);
   }
@@ -69,8 +153,14 @@
     $("leaveSave").textContent = meal ? T("Save meal", "Mahlzeit speichern") : T("Save changes", "Änderungen speichern");
     showSheet("leaveSheet");
   }
+  /* can we go back from here? within the tab, or back to the tab you came from */
+  const canBack = () => state.stack.length >= 2 || !!(state.stack[0] && state.stack[0].from && state.stacks[state.stack[0].from]);
   function goBack(force) {
-    if (state.stack.length < 2) return true;
+    if (state.stack.length < 2) {
+      const root0 = state.stack[0];
+      if (root0 && root0.from && state.stacks[root0.from]) { const f = root0.from; delete root0.from; state.stack[0].scroll = window.scrollY; state.tab = f; state.stack = state.stacks[f]; state.goback = !state.noBackAnim; state.noBackAnim = false; state.backNav = true; render(); window.scrollTo(0, state.stack[state.stack.length - 1].scroll || 0); }
+      return true;
+    }
     if (!force && leaveNeedsConfirm()) { askLeave(); return false; }
     const top = state.stack.pop();
     if (top.v === "live" && draft && draft.editOf) draft = null;
@@ -78,7 +168,11 @@
     if (top.v === "live") saveDraft();
     if (top.v === "meal") mealDraft = null;
     state.armed = null; state.histN = 60;
+    // opened from another tab (e.g. a report from Today): back leads to where you came from
+    if (top.from && state.stacks[top.from] && state.stack.length === 1 && state.tab !== top.from) { state.tab = top.from; state.stack = state.stacks[top.from]; }
     const nt = state.stack[state.stack.length - 1]; delete nt.fresh;
+    if (state.noBackAnim) state.noBackAnim = false; else state.goback = true;
+    state.backNav = true;
     render(); window.scrollTo(0, nt.scroll || 0);
     return true;
   }
@@ -86,15 +180,20 @@
   function selectTab(t, reset) {
     if (!state.stacks[t]) return;
     const cur = state.stack[state.stack.length - 1]; cur.scroll = window.scrollY;
-    if (t === state.tab && !reset) { if (state.stack.length > 1) { state.stack.length = 1; state.armed = null; render(); } window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    if (t === state.tab && !reset) {
+      if (state.stack.length > 1) { goBack(); return; }          // one step back per tap, like a back button that is always under your thumb
+      window.scrollTo({ top: 0, behavior: "smooth" }); return;
+    }
     if (reset) state.stacks[t] = [{ v: TAB_ROOT[t] }];
-    state.tab = t; state.stack = state.stacks[t]; state.armed = null;
+    state.tab = t; state.stack = state.stacks[t]; state.armed = null; delete state.stack[0].from;
     render(); window.scrollTo(0, reset ? 0 : state.stack[state.stack.length - 1].scroll || 0);
   }
   /* open a tab fresh and push screens on top: openIn("prog", "report", id) */
   function openIn(t, v, p, extra) {
+    const from = state.tab, cur = state.stack[state.stack.length - 1];
+    if (cur && from !== t) { cur.scroll = window.scrollY; cur.snap = $("view").innerHTML; cur.snapCls = $("view").className.replace(/\b(enter|goback)\b/g, "").trim(); }
     state.stacks[t] = [{ v: TAB_ROOT[t] }]; state.tab = t; state.stack = state.stacks[t];
-    if (v) { state.stack.push({ v, p, ...(extra || {}) }); state.enter = true; }
+    if (v) { state.stack.push({ v, p, ...(extra || {}), ...(from !== t ? { from } : {}) }); state.enter = true; }
     state.armed = null; render(); window.scrollTo(0, 0);
   }
   const home = () => { state.stacks.train = [{ v: "train" }]; state.tab = "train"; state.stack = state.stacks.train; };
@@ -180,6 +279,7 @@
     const a = ev.target.closest("[data-action]");
     if (!a || a.tagName === "SELECT" || a.tagName === "INPUT" || a.disabled) return;
     const act = a.dataset.action, arg = a.dataset.arg;
+    if (HAPTIC[act]) haptic(HAPTIC[act]); else if (a.closest(".pills, .seg, .miniseg, .chiprow")) haptic("select");
     const ARMABLE = { "discard": "discard", "ex-del": `ex-del:${arg}`, "tpl-ex-del": `tpl-ex:${arg}`, "tpl-del": "tpl-del", "clear-examples": "clear-ex", "meal-del": "meal-del" };
     if (state.armed && ARMABLE[act] !== state.armed) { state.armed = null; if (!ARMABLE[act] && !a.closest(".sheet")) render(); }
     const arm = (key) => { if (state.armed === key) { state.armed = null; return true; } state.armed = key; render(); return false; };
@@ -380,7 +480,7 @@
     }
   });
   $("fab").addEventListener("click", () => { const f = FAB[state.stack[state.stack.length - 1].v]; if (f) f[1](); });
-  document.querySelectorAll("#tabbar [data-tab]").forEach((b) => b.addEventListener("click", () => { closeSheets(); selectTab(b.dataset.tab); }));
+  document.querySelectorAll("#tabbar [data-tab]").forEach((b) => b.addEventListener("click", () => { haptic("select"); closeSheets(); selectTab(b.dataset.tab); }));
   /* leave a changed workout / meal */
   $("leaveSave").addEventListener("click", () => { const top = state.stack[state.stack.length - 1]; closeSheets(); if (top.v === "meal") saveMeal(); else finishDraft(); });
   $("leaveDiscard").addEventListener("click", () => { closeSheets(); goBack(true); });
@@ -432,7 +532,7 @@
     if (!s.wu) {
       const { t, b } = bestBefore(e.id, x.kind, draft, e.lv);
       const v = t === "e1rm" ? e1rmOf(parseNum(s.w) || 0, parseNum(s.r) || 0) : t === "reps" ? parseNum(s.r) || 0 : parseNum(s.t) || 0;
-      if (!s.drop && b > 0 && v > Math.max(b, e.prBest || 0) + 1e-9) { e.prBest = v; toast(`${T("New record", "Neuer Rekord")}: ${exName(x)} – ${t === "e1rm" ? `e1RM ${kg(Math.round(v * 2) / 2)}` : t === "reps" ? pl(v, "rep") : secTxt(v)}`); }
+      if (!s.drop && b > 0 && v > Math.max(b, e.prBest || 0) + 1e-9) { e.prBest = v; haptic("success"); toast(`${T("New record", "Neuer Rekord")}: ${exName(x)} – ${t === "e1rm" ? `e1RM ${kg(Math.round(v * 2) / 2)}` : t === "reps" ? pl(v, "rep") : secTxt(v)}`); }
       const ss = ssInfo(draft.ex, i);
       if (ss && !ss.last) {   // superset: straight on to the next exercise, the rest comes after the last one
         stopRest();
@@ -481,6 +581,7 @@
     if (t.id === "openModeSel") { try { localStorage.setItem(OPEN_KEY, t.value); } catch { /* ignore */ } toast(T("Saved", "Gespeichert")); return; }
     if (t.id === "restSel") { db.settings.rest = +t.value; persist(); toast(+t.value ? `${T("Rest", "Pause")}: ${clock(+t.value)} min` : T("Rest timer off", "Pausen-Timer aus")); return; }
     if (t.id === "soundChk") { db.settings.sound = t.checked; persist(); if (t.checked) { unlockAudio(); beep(); } return; }
+    if (t.id === "hapChk") { db.settings.haptics = t.checked; persist(); if (t.checked) haptic("medium"); return; }
     if (t.id === "rirChk") { db.settings.rir = t.checked; persist(); toast(t.checked ? T("RIR on – a small field per set", "RIR an – ein kleines Feld pro Satz") : T("RIR off", "RIR aus")); return; }
     if (t.classList.contains("sportchk")) { db.settings.hide = { ...db.settings.hide, [t.dataset.sp]: !t.checked }; persist(); toast(t.checked ? T(`${sportName(t.dataset.sp)} shown`, `${sportName(t.dataset.sp)} eingeblendet`) : T(`${sportName(t.dataset.sp)} hidden`, `${sportName(t.dataset.sp)} ausgeblendet`)); return; }
     if (t.id === "goalPkg") { const v = parseNum(t.value); if (v > 0.5 && v < 4) { db.settings.goals.pPerKg = Math.round(v * 10) / 10; persist(); render(); toast(T("Goal saved", "Ziel gespeichert")); } return; }
@@ -522,7 +623,7 @@
     if (!card.isConnected || !draft) return;
     const view = $("view");
     reo.on = true; reo.sup = true; reo.i = +card.dataset.ex;
-    try { if (navigator.vibrate) navigator.vibrate(12); } catch { /* ignore */ }
+    haptic("medium");
     view.classList.add("reorder");
     reo.cards = [...document.querySelectorAll("#view .excard")];
     // bring the held card under the finger (the folded list is much shorter)
@@ -625,7 +726,7 @@
 
   /* ---------- Plate calculator: plates per side for a target weight ---------- */
   const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
-  const PLATE_COL = { 25: "#E5484D", 20: "#3E7BFA", 15: "#FFE83A", 10: "#30D97F", 5: "#F4F4F5", 2.5: "#71717A", 1.25: "#A1A1AA" };
+  const PLATE_COL = { 25: "#E5484D", 20: "#3E7BFA", 15: "#F2D830", 10: "#30D97F", 5: "#F4F4F5", 2.5: "#71717A", 1.25: "#A1A1AA" };
   function platesFor(target, bar) {
     let side = (target - bar) / 2; const out = [];
     if (!(side > 0)) return { out, rest: side < 0 ? side : 0 };
@@ -1063,7 +1164,7 @@
   }
   function renderFoodPick() {
     const q = $("fpickQ").value.trim(), hits = q ? searchFoods(q, 30) : FOODS.slice(0, 30), list = hits.length || !q ? hits : suggestFoods(q, 5);
-    $("fpickList").innerHTML = (list.map((x) => `<button type="button" class="pickrow" data-action="fpick-choose" data-arg="${esc(x.id)}">${badge(foodName(x), x.own ? "#FFE83A" : "#7CF2C9")}<span class="main"><span class="t1">${esc(foodName(x))}${x.own ? ` <span class="tag">${esc(T("Own", "Eigene"))}</span>` : ""}</span><span class="t2">${nf0.format(x.kcal)} kcal · ${esc(macroLine1(x))} g ${esc(T("per 100 g", "pro 100 g"))}</span></span><span></span></button>`).join("") || `<p class="hint" style="padding:14px 0">${esc(T("Nothing found in the app.", "In der App nichts gefunden."))}</p>`)
+    $("fpickList").innerHTML = (list.map((x) => `<button type="button" class="pickrow" data-action="fpick-choose" data-arg="${esc(x.id)}">${badge(foodName(x), x.own ? "#F2D830" : "#71EBBC")}<span class="main"><span class="t1">${esc(foodName(x))}${x.own ? ` <span class="tag">${esc(T("Own", "Eigene"))}</span>` : ""}</span><span class="t2">${nf0.format(x.kcal)} kcal · ${esc(macroLine1(x))} g ${esc(T("per 100 g", "pro 100 g"))}</span></span><span></span></button>`).join("") || `<p class="hint" style="padding:14px 0">${esc(T("Nothing found in the app.", "In der App nichts gefunden."))}</p>`)
       + `<div class="offbox" id="fpickOff">${offBlockHTML("pick", q)}</div>`;
   }
   function applyPickedFood(ctx, id) {
@@ -1356,7 +1457,8 @@
   async function offer(filename, data) {
     const file = new File([data], filename, { type: filename.endsWith(".csv") ? "text/csv" : "application/json" });
     let ok = false;
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    const nv = await nativeShare(filename, data); if (nv === "aborted") return; if (nv) ok = true;
+    if (!ok && navigator.canShare && navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file], title: filename }); ok = true; }
       catch (e) { if (e && e.name === "AbortError") return; }
     }
@@ -1544,7 +1646,7 @@
   /* 1. Swipe right to go back – from the left edge (like PFM) or anywhere on the page, the page you came from is visible underneath */
   const NO_SWIPE = "input, textarea, select, .chart, .chiprow, .full, [contenteditable]";
   function backStart() {
-    const prev = state.stack[state.stack.length - 2], u = $("under");
+    const prev = state.stack.length >= 2 ? state.stack[state.stack.length - 2] : (state.stacks[state.stack[0].from] || [])[(state.stacks[state.stack[0].from] || []).length - 1], u = $("under");
     u.innerHTML = prev && prev.snap ? `<div class="app" style="transform:translateY(${-(prev.scroll || 0)}px)"><main class="${esc(prev.snapCls || "view")}">${prev.snap}</main></div><div class="under-dim"></div>` : `<div class="under-dim"></div>`;
     u.hidden = false; document.body.classList.add("swiping"); $("app").classList.add("dragging");
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -1562,7 +1664,7 @@
     if (go2) { app.style.transform = `translate3d(${W}px,0,0)`; dim.style.opacity = "0"; if (inner && inner !== dim) inner.style.translate = "0 0"; }
     else { app.style.transform = "translate3d(0,0,0)"; dim.style.opacity = "0.5"; if (inner && inner !== dim) inner.style.translate = `${-0.28 * W}px 0`; }
     setTimeout(() => {
-      if (go2) { state.enter = false; goBack(); }
+      if (go2) { state.enter = false; state.noBackAnim = true; goBack(); }
       app.style.transition = "none"; app.style.transform = ""; app.classList.remove("dragging");
       u.hidden = true; u.innerHTML = ""; document.body.classList.remove("swiping");
     }, 270);
@@ -1593,8 +1695,8 @@
     const sp = $("splash");
     if (!splashDone && !sp.hidden) { gest = { ...base, kind: "splashUp" }; return; }
     if (!splashDone) return;
-    if (state.stack.length >= 2) {
-      if (t.clientX <= 36) { gest = { ...base, kind: "back", edge: true }; return; }
+    if (canBack()) {
+      if (t.clientX <= 44) { gest = { ...base, kind: "back", edge: true }; return; }
       // in a workout and in the meal editor only from the left edge – so a swipe between the set rows never leaves by accident
       const topv = state.stack[state.stack.length - 1].v;
       if (topv === "live" || topv === "meal") return;
@@ -1607,8 +1709,8 @@
     const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
     if (!g.active) {
       if (g.kind === "back") {
-        if (Math.abs(dy) > 10 && Math.abs(dy) > dx * (g.edge ? 1 : 0.7)) { gest = null; return; }
-        if (dx < (g.edge ? 8 : 16)) { if (dx < -10) gest = null; return; }
+        if (Math.abs(dy) > 12 && Math.abs(dy) > dx * (g.edge ? 1.2 : 0.85)) { gest = null; return; }
+        if (dx < (g.edge ? 6 : 14)) { if (dx < -10) gest = null; return; }
         g.active = true; g.x = t.clientX - 8; backStart();
       } else {
         if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { gest = null; return; }
@@ -1634,7 +1736,8 @@
     cancelAnimationFrame(gRaf); gRaf = 0;
     const v = cancel ? 0 : vel(g), W = window.innerWidth, H = window.innerHeight;
     if (g.kind === "back") {
-      const go2 = !cancel && (g.d > W * 0.33 || (v > 0.4 && g.d > 30));
+      const go2 = !cancel && (g.d > W * 0.3 || (v > 0.35 && g.d > 26));
+      if (go2) haptic("light");
       backPaint(g.d);
       if (go2 && leaveNeedsConfirm()) { backFinish(false); setTimeout(askLeave, 280); } else backFinish(go2);
     }
