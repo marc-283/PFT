@@ -1,4 +1,4 @@
-/* PFT 2.0.0 – Taps, sheets, gestures, timers, barcode scanner and app start. */
+/* PFT 2.0.1 – Taps, sheets, gestures, timers, barcode scanner and app start. */
 "use strict";
   const VIEWS = { hub: viewHub, train: viewTrain, prog: viewProg, body: viewBody, live: viewLive, session: viewSession, history: viewHistory, progress: viewProgress, exercise: viewExercise, workouts: viewTrain, tpl: viewTpl, sport: viewSport, settings: viewSettings, exlist: viewExlist, cali: viewCali, food: viewFood, meal: viewMeal, foods: viewFoods, mymeals: viewMyMeals, reports: viewReports, report: viewReport };
   const FAB = {
@@ -28,6 +28,8 @@
     state.goback = false;
     const newRow = root.querySelector(".chiprow"); if (newRow) newRow.scrollLeft = keepScroll;
     if (focusId && root.contains($(focusId))) { const el = $(focusId); el.focus({ preventScroll: true }); if (caret && el.setSelectionRange) try { el.setSelectionRange(caret[0], caret[1]); } catch { /* not a text field */ } }
+    root.querySelectorAll("textarea.grow").forEach(growTitle);
+    if (root.querySelector(".devtest")) devStore();
     charts.forEach((c) => drawChart($(c.id), { ...c.cfg, onScrub: (i) => scrubTo(c, i, $(c.id + "Val"), $(c.id + "Sub")) }));
     cmpCharts.forEach((c) => drawCmp($(c.id), c.cfg));
     if (state.full) renderFull();
@@ -39,6 +41,9 @@
     if (top.v === "hub" && pendingStart) { pendingStart = false; openStart(); }
     paintSplashBars(); renderTabs(); wakeSync(); updateNotice();
   }
+  /* 2.0.1 · long workout names wrap instead of running off the right edge */
+  function growTitle(el) { if (!el) return; el.style.height = "auto"; el.style.height = el.scrollHeight + 1 + "px"; }
+  document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target && e.target.id === "liveName") { e.preventDefault(); e.target.blur(); } });
   /* 2.0 · the food tab disappears when food is switched off */
   function renderTabs() {
     const f = document.querySelector('#tabbar [data-tab="food"]'); if (!f) return;
@@ -470,7 +475,7 @@
       case "meal-again": {
         const m = db.meals.find((x) => x.id === arg); if (!m) break;
         const c = { ...m, id: newId(), date: foodDay(), time: foodDay() === todayISO() ? nowTime() : m.time || "", type: m.type || guessMealType(), items: m.items.map((it) => calcItem({ ...it })) }; delete c.example; delete c.text; delete c.ov;
-        db.meals.push(c); persist(); render(); toast(T(`Added · ${nf0.format(sumMacros(c.items).kcal)} kcal`, `Hinzugefügt · ${nf0.format(sumMacros(c.items).kcal)} kcal`), { label: T("Undo", "Rückgängig"), fn: () => { db.meals = db.meals.filter((x) => x.id !== c.id); persist(); render(); } });
+        db.meals.push(c); persist(); render(); toast(T(`Added · ${enTxt(sumMacros(c.items))}`, `Hinzugefügt · ${enTxt(sumMacros(c.items))}`), { label: T("Undo", "Rückgängig"), fn: () => { db.meals = db.meals.filter((x) => x.id !== c.id); persist(); render(); } });
         break;
       }
       case "food-new": openFood(null); break;
@@ -516,11 +521,11 @@
         toast(T(`${pl(add.length, "meal")} taken over – tap one to change amounts`, `${pl(add.length, "meal")} übernommen – antippen, um Mengen zu ändern`), { label: T("Undo", "Rückgängig"), fn: () => { const ids = new Set(add.map((m) => m.id)); db.meals = db.meals.filter((m) => !ids.has(m.id)); persist(); render(); } });
         break; }
       case "meal-quickkcal": {
-        const nm = ($("qkName").value || "").trim().slice(0, 60), kc = parseNum($("qkKcal").value), pr = parseNum($("qkP").value) || 0;
-        if (!(kc > 0) || kc > 10000 || pr < 0 || pr > 500) { toast(T("Enter the calories (and protein if you know it)", "Kalorien eintragen (und Eiweiß, falls bekannt)")); break; }
+        const nm = ($("qkName").value || "").trim().slice(0, 60), kIn = $("qkKcal"), kc = kIn ? parseNum(kIn.value) || 0 : 0, pr = parseNum($("qkP").value) || 0;
+        if (kIn ? !(kc > 0) || kc > 10000 || pr < 0 || pr > 500 : !(pr > 0) || pr > 500) { toast(kIn ? T("Enter the calories (and protein if you know it)", "Kalorien eintragen (und Eiweiß, falls bekannt)") : T("Enter the protein", "Eiweiß eintragen")); break; }
         // a portion with fixed values: 1 portion = 100 "g", so amounts and the portion factor still work
         mealDraft.items.push(calcItem({ id: "quick", n: nm || T("Eaten out", "Auswärts gegessen"), qty: 1, unit: "portion", w: 100, g: 100, b: [kc, pr, 0, 0], q0: 1 / (mealDraft.fx || 1), src: "own" }));
-        $("qkName").value = ""; $("qkKcal").value = ""; $("qkP").value = ""; refreshMeal(); render(); toast(T("Added", "Hinzugefügt")); break; }
+        $("qkName").value = ""; if (kIn) kIn.value = ""; $("qkP").value = ""; refreshMeal(); render(); toast(T("Added", "Hinzugefügt")); break; }
       case "xm-step": { const c = state.xm, id = c && xmId(c); if (!id) break; const x = exOf(id), cur = stepOf(x), nx = STEPS[(STEPS.indexOf(cur) + 1) % STEPS.length];
         db.settings.exStep = { ...(db.settings.exStep || {}), [id]: nx }; persist(); render();
         const t1 = a.querySelector(".t1"); if (t1) t1.textContent = T(`Weight step: ${kg(nx)}`, `Gewichtsschritt: ${kg(nx)}`); break; }
@@ -533,6 +538,7 @@
         const u = { ...(db.settings.units || { w: "kg", d: "km" }) }; if (act === "unit-w" && ["kg", "lb"].includes(arg)) u.w = arg; if (act === "unit-d" && ["km", "mi"].includes(arg)) u.d = arg;
         db.settings.units = u; persist(); ver++; render(); break; }
       case "onb-open": openOnboarding(true); break;
+      case "dev-test": devTest(arg); break;
       case "wipe": askWipe(); break;
       case "import-undo": importUndo(); break;
       case "examples": loadExamples(); break;
@@ -628,7 +634,7 @@
       if (s) { const neg = t.dataset.f === "w" && exOf(e.id).kind === "bw"; s[t.dataset.f] = neg ? t.value.replace(/[^\d.,-]/g, "").replace(/(?!^)-/g, "") : t.value.replace(/[^\d.,]/g, ""); if (s[t.dataset.f] !== t.value) t.value = s[t.dataset.f]; queueDraftSave(); if (s.done) updateLiveMeta(); }
       return;
     }
-    if (draft && t.id === "liveName") { draft.name = t.value; queueDraftSave(); return; }
+    if (draft && t.id === "liveName") { t.value = t.value.replace(/\n/g, " "); draft.name = t.value; growTitle(t); queueDraftSave(); return; }
     if (draft && t.id === "liveNote") { draft.note = t.value; queueDraftSave(); return; }
     if (draft && t.id === "liveDur") { draft.dur = t.value.replace(/[^\d]/g, ""); queueDraftSave(); return; }
     if (t.id === "tplName") { const tp = tplById(state.stack[state.stack.length - 1].p); if (tp) { tp.name = t.value; queuePersist(); } return; }
@@ -1325,7 +1331,7 @@
   }
   function renderFoodPick() {
     const q = $("fpickQ").value.trim(), hits = q ? searchFoods(q, 30) : FOODS.slice(0, 30), list = hits.length || !q ? hits : suggestFoods(q, 5);
-    $("fpickList").innerHTML = (list.map((x) => `<button type="button" class="pickrow" data-action="fpick-choose" data-arg="${esc(x.id)}">${badge(foodName(x), x.own ? "#84F230" : "#71EBD0")}<span class="main"><span class="t1">${esc(foodName(x))}${x.own ? ` <span class="tag">${esc(T("Own", "Eigene"))}</span>` : ""}</span><span class="t2">${nf0.format(x.kcal)} kcal · ${esc(macroLine1(x))} g ${esc(T("per 100 g", "pro 100 g"))}</span></span><span></span></button>`).join("") || `<p class="hint" style="padding:14px 0">${esc(T("Nothing found in the app.", "In der App nichts gefunden."))}</p>`)
+    $("fpickList").innerHTML = (list.map((x) => `<button type="button" class="pickrow" data-action="fpick-choose" data-arg="${esc(x.id)}">${badge(foodName(x), x.own ? "#84F230" : "#71EBD0")}<span class="main"><span class="t1">${esc(foodName(x))}${x.own ? ` <span class="tag">${esc(T("Own", "Eigene"))}</span>` : ""}</span><span class="t2">${hideK() ? "" : `${nf0.format(x.kcal)} kcal · `}${esc(macroLine1(x))} g ${esc(T("per 100 g", "pro 100 g"))}</span></span><span></span></button>`).join("") || `<p class="hint" style="padding:14px 0">${esc(T("Nothing found in the app.", "In der App nichts gefunden."))}</p>`)
       + `<div class="offbox" id="fpickOff">${offBlockHTML("pick", q)}</div>`;
   }
   function applyPickedFood(ctx, id) {
@@ -1815,7 +1821,7 @@
   let impLoading = null, impRes = null, impText = "";
   function loadImportLib() {
     if (window.PFTIMPORT) return Promise.resolve();
-    if (!impLoading) impLoading = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "import.js?v=9dc7c334"; sc.onload = () => res(); sc.onerror = () => { impLoading = null; rej(new Error("import.js")); }; document.head.appendChild(sc); });
+    if (!impLoading) impLoading = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "import.js?v=645c09f3"; sc.onload = () => res(); sc.onerror = () => { impLoading = null; rej(new Error("import.js")); }; document.head.appendChild(sc); });
     return impLoading;
   }
   async function importOther(input) {
@@ -2201,6 +2207,33 @@
   /* ================= 2.0 · Keep the screen on during a workout (Screen Wake Lock) =================
      Asked again when you come back to the app, released when the workout ends. Without the interface: nothing happens. */
   let wakeLk = null, wakeAsk = false;
+  /* 2.0.1 · device check (Mehr → Hilfe) */
+  function devTest(k) {
+    const out = (t, ok) => { const el = $("dt-" + k); if (el) { el.textContent = t; el.className = "hint " + (ok === true ? "pos" : ok === false ? "neg" : ""); } };
+    if (k === "wake") {
+      if (!("wakeLock" in navigator)) return out(T("Not available on this device.", "Auf diesem Gerät nicht verfügbar."), false);
+      navigator.wakeLock.request("screen").then((l) => { out(T("✓ Works – the screen stays on (test ends in 10 s).", "✓ Klappt – der Bildschirm bleibt an (Test endet in 10 s)."), true); setTimeout(() => l.release().catch(() => {}), 10000); })
+        .catch((e) => out(T(`✗ Refused (${(e && e.name) || "error"}). Low Power Mode can block it.`, `✗ Abgelehnt (${(e && e.name) || "Fehler"}). Stromsparmodus kann das verhindern.`), false));
+      return;
+    }
+    if (k === "hap") { haptic("medium"); setTimeout(() => haptic("success"), 350); return out(T("Felt it? If not: iPhone Settings → Sounds & Haptics → System Haptics.", "Gespürt? Falls nicht: iPhone-Einstellungen → Töne & Haptik → Systemhaptik."), null); }
+    if (k === "cam") {
+      const md = navigator.mediaDevices;
+      if (!md || !md.getUserMedia) return out(T("✗ No camera access in this browser.", "✗ Kein Kamera-Zugriff in diesem Browser."), false);
+      out(T("Asking …", "Wird gefragt …"));
+      md.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" } } }).then((s) => { s.getTracks().forEach((t) => t.stop()); out(T("✓ Camera works – barcodes can be scanned.", "✓ Kamera klappt – Barcodes lassen sich scannen."), true); })
+        .catch((e) => out(e && e.name === "NotAllowedError" ? T("✗ Not allowed. iPhone Settings → Apps → Safari → Camera → Allow.", "✗ Nicht erlaubt. iPhone-Einstellungen → Apps → Safari → Kamera → Erlauben.") : T(`✗ ${(e && e.name) || "Error"}`, `✗ ${(e && e.name) || "Fehler"}`), false));
+      return;
+    }
+    if (k === "upd") { checkUpdate(); return out(T(`PFT ${VERSION} · checked – if there is a new version, a note appears at the top.`, `PFT ${VERSION} · geprüft – gibt es eine neue Version, erscheint oben ein Hinweis.`), true); }
+  }
+  function devStore() {
+    const el = $("dt-store"); if (!el) return;
+    try {
+      if (!navigator.storage || !navigator.storage.persisted) { el.textContent = T("No information from this browser.", "Keine Angabe von diesem Browser."); return; }
+      navigator.storage.persisted().then((p) => { const e2 = $("dt-store"); if (e2) { e2.textContent = p ? T("✓ Kept permanently.", "✓ Dauerhaft gespeichert.") : T("Can be cleared by the system when space runs low – keep a backup.", "Kann bei wenig Speicher vom System gelöscht werden – Backup sichern."); e2.className = "hint " + (p ? "pos" : ""); } }).catch(() => {});
+    } catch { /* ignore */ }
+  }
   function wakeSync() {
     if (!("wakeLock" in navigator)) return;
     const want = !!(draft && !draft.editOf && db.settings.wake !== false && tabActive && document.visibilityState === "visible");

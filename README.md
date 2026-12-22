@@ -1,6 +1,19 @@
-# PFT – Personal Fitness Tracker · v2.0.0
+# PFT – Personal Fitness Tracker · v2.0.1
 
 Fitness-App im Look von PFM: **Indigo** als Hauptfarbe, **Volt-Grün** als Akzent, hell oder dunkel, Barlow-Schrift, Startbildschirm, Wisch-Gesten und Haptik. Läuft komplett offline auf dem Handy, alle Daten bleiben auf dem Gerät.
+
+## Neu in 2.0.1 – neues Startbild und die offenen Punkte aus 2.0.0
+
+- **Neues Startbild:** Handstand auf Barren im Sturm, dunkel bearbeitet, die Barren in Volt. Im hellen Modus waren die erste Zitatzeile und das „F“ im Claim kaum lesbar (dunkel auf dunklem Bild) – jetzt immer hell.
+- **Trainingsname läuft nicht mehr rechts aus dem Bild:** Lange Namen im laufenden Training brechen in eine zweite Zeile um, statt abgeschnitten zu werden. Enter schließt die Tastatur.
+- **Heute:** „anderes Training / Überspringen“ steht direkt unter dem Start-Knopf, „+ Mahlzeit“ darunter.
+- **„Kalorien ausblenden“ wirkt jetzt überall:** Berichte, PDF, Körper (Wochenwerte, Schätzung des Bedarfs), Lebensmittellisten, Hinweise nach dem Speichern, Logo-Balken (Mint = Eiweiß gegen Eiweißziel), Ziele (das kcal-Feld verschwindet, der Wert bleibt gespeichert). „Nur Eiweiß eintragen“ für Restaurant-Essen.
+- **Tippflächen:** Gewicht- und Wiederholungsfelder und der Haken sind 44 px hoch. Das Wochenziel ist ein − / + -Regler statt sieben kleiner Knöpfe.
+- **Import aus Hevy und Strong an echte Exporte angepasst:** Hevy auch als TSV (Tab-getrennt), Monatsnamen auf Deutsch, Englisch, Französisch, Spanisch, Italienisch und Portugiesisch, Satztyp „drop“; Strongs älteres Format mit „Workout Duration“ und Einheit pro Zeile (kg und lbs gemischt) – dann fragt PFT nicht mehr nach der Einheit; Datumsangaben mit Schrägstrich (26/01/2024, 1/26/2024 6:03 PM).
+- **lb-Vorschläge rund:** Wurde ein Gewicht in kg eingetragen und du nutzt lb (oder umgekehrt), rundet der Plan auf deinen Gewichtsschritt (z. B. 300 lb statt 297,6 lb). Gespeicherte Werte ändern sich nicht. Auch „kg × Wdh.“ heißt in lb jetzt „lb × Wdh.“.
+- **Funktionstest** unter Mehr → Hilfe (eingeklappt): Bildschirm anlassen, Haptik, Kamera, Home-Bildschirm-App, Speicher, „nur ein Fenster“, Updates – je ein Tipp, mit Ergebnis. Dafür gedacht, was nur ein echtes iPhone beantworten kann.
+
+**Hochladen:** den ganzen Ordner (geändert sind `index.html`, `style.css`, `data.js`, `foods.js`, `views.js`, `app.js`, `import.js`, `pdf.js`, `sw.js`, `splash.jpg`, `README.md`, `NATIVE-APP.md`). Icons unverändert, PFT muss nicht neu auf den Home-Bildschirm.
 
 ## Neu in 2.0.0 – einfacher, übersichtlicher, auf Wunsch detailliert
 

@@ -1,14 +1,15 @@
-/* PFT 2.0.0 */
+/* PFT 2.0.1 */
 /* PFT 2.0 · Import from Hevy and Strong (CSV export) – loaded on demand.
    Columns are read by their names, not their position; anything unknown is shown, never guessed.
    Weights are stored in kg, sessions get a stable id (app + start + title), so importing the same file twice doubles nothing. */
 (function () {
   "use strict";
-  /* ---------- CSV: quotes, line breaks inside fields, BOM, comma or semicolon ---------- */
+  /* ---------- CSV: quotes, line breaks inside fields, BOM, comma, semicolon or tab (Hevy also mails TSV) ---------- */
   function readCSV(text) {
     text = String(text || "").replace(/^\uFEFF/, "");
     const first = text.split(/\r?\n/, 1)[0] || "";
-    const sep = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ";" : ",";
+    const cnt = (ch) => first.split(ch).length - 1;
+    const sep = [",", ";", "\t"].reduce((a, b) => (cnt(b) > cnt(a) ? b : a), ",");
     const rows = []; let row = [], f = "", q = false;
     for (let i = 0; i < text.length; i++) {
       const c = text[i];
@@ -28,8 +29,11 @@
     else s = s.replace(",", ".");
     const n = Number(s); return Number.isFinite(n) ? n : null;
   }
-  /* dates: ISO, "26 Jan 2024, 18:03" (English or German month), "Jan 26, 2024, 6:03 PM", "26.01.2024, 18:03" */
-  const MON = { jan: 1, feb: 2, mar: 3, mär: 3, mrz: 3, apr: 4, may: 5, mai: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, okt: 10, nov: 11, dec: 12, dez: 12 };
+  /* dates: ISO, "26 Jan 2024, 18:03" (month in English, German, French, Spanish, Italian or Portuguese – Hevy writes it in the phone's language),
+     "Jan 26, 2024, 6:03 PM", "26.01.2024, 18:03", "26/01/2024 18:03" or "1/26/2024 6:03 PM" */
+  const MON = { jan: 1, ene: 1, gen: 1, feb: 2, fev: 2, mar: 3, mrz: 3, apr: 4, avr: 4, abr: 4, may: 5, mai: 5, mag: 5, jun: 6, juin: 6, giu: 6, jul: 7, juil: 7, lug: 7,
+    aug: 8, aou: 8, ago: 8, sep: 9, sept: 9, set: 9, oct: 10, okt: 10, ott: 10, out: 10, nov: 11, dec: 12, dez: 12, dic: 12 };
+  const month = (w) => { const k = fold(w).replace(/[^a-z]/g, ""); return MON[k.slice(0, 4)] || MON[k.slice(0, 3)]; };
   const p2 = (n) => String(n).padStart(2, "0");
   function when(v) {
     const s = String(v || "").trim(); if (!s) return null;
@@ -37,8 +41,9 @@
     const tm = (str) => { const t = str.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp][Mm])?/); if (!t) return; h = +t[1]; mi = +t[2]; if (t[3]) { const pm = /p/i.test(t[3]); if (pm && h < 12) h += 12; if (!pm && h === 12) h = 0; } };
     if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})/))) { y = +m[1]; mo = +m[2]; d = +m[3]; tm(s.slice(10)); }
     else if ((m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/))) { d = +m[1]; mo = +m[2]; y = +m[3]; tm(s.slice(m[0].length)); }
-    else if ((m = s.match(/^(\d{1,2})\.?\s+([A-Za-zÄäÖöÜü]{3,})\.?\s+(\d{4})/))) { d = +m[1]; mo = MON[m[2].toLowerCase().slice(0, 3)] || MON[m[2].toLowerCase().slice(0, 4)]; y = +m[3]; tm(s.slice(m[0].length)); }
-    else if ((m = s.match(/^([A-Za-z]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})/))) { mo = MON[m[1].toLowerCase().slice(0, 3)]; d = +m[2]; y = +m[3]; tm(s.slice(m[0].length)); }
+    else if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))) { const a = +m[1], b = +m[2]; y = +m[3]; const us = a <= 12 && (b > 12 || /[AaPp][Mm]/.test(s)); mo = us ? a : b; d = us ? b : a; tm(s.slice(m[0].length)); }
+    else if ((m = s.match(/^(\d{1,2})\.?\s+(?:de\s+)?([A-Za-zÀ-ÿ]{3,})\.?,?\s+(?:de\s+)?(\d{4})/))) { d = +m[1]; mo = month(m[2]); y = +m[3]; tm(s.slice(m[0].length)); }
+    else if ((m = s.match(/^([A-Za-zÀ-ÿ]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})/))) { mo = month(m[1]); d = +m[2]; y = +m[3]; tm(s.slice(m[0].length)); }
     if (!y || !mo || !d || mo > 12 || d > 31) return null;
     return { date: `${y}-${p2(mo)}-${p2(d)}`, time: `${p2(h)}:${p2(mi)}`, ts: new Date(y, mo - 1, d, h, mi).getTime() };
   }
@@ -59,12 +64,12 @@
     }
     if (col("exercise name") >= 0 && col("date") >= 0) {
       const kg = col("weight (kg)", "weight(kg)"), lb = col("weight (lbs)", "weight (lb)", "weight(lbs)"), w = col("weight");
-      return { app: "strong", c: { title: col("workout name"), start: col("date"), dur: col("duration"), ex: col("exercise name"), idx: col("set order"), kg, lb, w, reps: col("reps"), sec: col("seconds"), dist: col("distance"), rpe: col("rpe"), note: col("notes"), desc: col("workout notes") } };
+      return { app: "strong", c: { title: col("workout name"), start: col("date"), dur: col("duration", "workout duration"), ex: col("exercise name"), idx: col("set order"), kg, lb, w, wunit: col("weight unit"), dunit: col("distance unit"), reps: col("reps"), sec: col("seconds"), dist: col("distance"), rpe: col("rpe"), note: col("notes"), desc: col("workout notes") } };
     }
     return null;
   }
   const KNOWN = ["title", "start_time", "end_time", "description", "exercise_title", "superset_id", "exercise_notes", "set_index", "set_type", "weight_kg", "weight_lbs", "reps", "distance_km", "distance_miles", "duration_seconds", "rpe",
-    "date", "workout name", "duration", "exercise name", "set order", "weight", "weight (kg)", "weight (lbs)", "weight (lb)", "seconds", "distance", "notes", "workout notes"];
+    "date", "workout name", "duration", "workout duration", "exercise name", "set order", "weight", "weight unit", "weight (kg)", "weight (lbs)", "weight (lb)", "seconds", "distance", "distance unit", "notes", "workout notes"];
   /* ---------- names → PFT exercises ---------- */
   const DICT = [[/^bench press.*dumbbell/, "x:db-bench"], [/^incline bench press.*dumbbell|^incline dumbbell press/, "x:incline-db"], [/^incline bench press/, "x:incline-bench"], [/^bench press|^flat bench/, "x:bench"], [/^close grip bench/, "x:cgbp"],
     [/^front squat/, "x:front-squat"], [/^goblet squat/, "x:goblet"], [/^bulgarian split squat/, "x:bss"], [/^squat/, "x:squat"], [/^romanian deadlift|^rdl|^stiff leg/, "x:rdl"], [/^deadlift/, "x:deadlift"],
@@ -90,7 +95,7 @@
     const { head, rows } = readCSV(text), d = detect(head);
     if (!d) return { error: "format", head };
     const c = d.c, get = (r, k) => (c[k] >= 0 && c[k] != null ? (r[c[k]] || "").trim() : "");
-    const needUnit = d.app === "strong" && c.kg < 0 && c.lb < 0 && c.w >= 0 && !unit;
+    const needUnit = d.app === "strong" && c.kg < 0 && c.lb < 0 && c.w >= 0 && !(c.wunit >= 0) && !unit;
     const unknownCols = head.filter((h) => h && !KNOWN.includes(h.toLowerCase()));
     const W = new Map(), skipped = []; let bad = 0;
     rows.forEach((r, k) => {
@@ -102,11 +107,11 @@
       let kg = null;
       if (c.kg >= 0 && get(r, "kg") !== "") kg = num(get(r, "kg"));
       else if (c.lb >= 0 && get(r, "lb") !== "") kg = num(get(r, "lb")) * LB;
-      else if (c.w >= 0 && get(r, "w") !== "") kg = num(get(r, "w")) * (unit === "lb" ? LB : 1);
+      else if (c.w >= 0 && get(r, "w") !== "") kg = num(get(r, "w")) * ((c.wunit >= 0 ? /^lb/i.test(get(r, "wunit")) : unit === "lb") ? LB : 1);
       const reps = num(get(r, "reps")), sec = num(get(r, "sec")), dist = num(get(r, d.app === "hevy" ? (c.km >= 0 ? "km" : "mi") : "dist"));
       if ((!(reps > 0) && !(sec > 0)) || (!(reps > 0) && dist > 0)) { skipped.push(exn); return; }   // cardio rows (distance/time only) – shown, not guessed
-      const typ = (d.app === "hevy" ? get(r, "type") : get(r, "idx")).toLowerCase();
-      const set = { w: kg != null ? Math.round(kg * 1e4) / 1e4 : null, r: reps > 0 ? Math.round(reps) : null, t: !(reps > 0) && sec > 0 ? Math.round(sec) : null, wu: typ === "warmup" || typ === "w", drop: typ === "dropset" || typ === "d" };
+      const typ = (d.app === "hevy" ? get(r, "type") : get(r, "idx")).toLowerCase().replace(/[\s_-]/g, "");
+      const set = { w: kg != null ? Math.round(kg * 1e4) / 1e4 : null, r: reps > 0 ? Math.round(reps) : null, t: !(reps > 0) && sec > 0 ? Math.round(sec) : null, wu: typ === "warmup" || typ === "w", drop: typ === "dropset" || typ === "drop" || typ === "d" };
       const rpe = num(get(r, "rpe")); if (typ === "failure" || typ === "f") set.rir = 0; else if (rpe >= 6 && rpe <= 10) { const rir = Math.floor(10 - rpe); if (rir >= 0 && rir <= 4) set.rir = rir; }
       let e = w.ex.get(exn); if (!e) { e = { name: exn, sets: [], note: get(r, "note"), ss: get(r, "ss") }; w.ex.set(exn, e); }
       e.sets.push(set);

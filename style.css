@@ -1,4 +1,4 @@
-/* PFT 2.0.0 – styles */
+/* PFT 2.0.1 – styles */
 @font-face { font-family: "Barlow"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/barlow-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Barlow"; font-style: normal; font-weight: 500; font-display: swap; src: url("fonts/barlow-latin-500-normal.woff2") format("woff2"); }
 @font-face { font-family: "Barlow"; font-style: normal; font-weight: 600; font-display: swap; src: url("fonts/barlow-latin-600-normal.woff2") format("woff2"); }
@@ -1224,3 +1224,29 @@ body.onbopen { overflow: hidden; }
 }
 /* invisible tap frames at the screen edge must not make the page scroll sideways */
 html, body { overflow-x: clip; }
+
+/* ---------- 2.0.1 ---------- */
+/* workout name wraps (a textarea that grows) – never cut off on the right */
+textarea.titlein { display: block; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.04; min-height: 44px; font-size: clamp(28px, 9vw, 38px); }
+/* the start screen is always dark: its text stays light in the light theme too */
+.splash .quote, :root[data-theme="light"] .splash .quote { color: #fff; }
+.splash .quote span + span, :root[data-theme="light"] .splash .quote span + span { color: #84F230; }
+/* "other workout / skip" now sits between the start button and "+ Meal" */
+.mainbtns .altrow { margin: -6px 2px -4px; grid-column: 1 / -1; }
+/* 44 px everywhere: set inputs and the done tick, week goal as a stepper */
+.sin { height: 44px; }
+.setchk { height: 44px; }
+.wgstep { display: flex; align-items: center; gap: 12px; margin: 10px 0 4px; }
+.wgstep .btn { width: 52px; height: 48px; padding: 0; font-size: 24px; font-weight: 700; flex: none; }
+.wgstep .btn:disabled { opacity: 0.35; }
+.wgstep .wgval { flex: 1; text-align: center; font-size: 16px; color: var(--muted); }
+.wgstep .wgval b { font-family: var(--f-display); font-size: 34px; font-weight: 800; color: var(--ink); margin-right: 4px; vertical-align: -3px; }
+/* device check (Mehr → Hilfe) */
+.devtest summary { display: flex; flex-direction: column; gap: 2px; cursor: pointer; min-height: 44px; justify-content: center; }
+.devtest .dtrow { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.devtest .dtrow:first-of-type { margin-top: 10px; }
+.devtest .dtrow .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.devtest .dtrow .btn { flex: none; min-height: 44px; }
+.devtest .hint.pos { color: var(--pos); }
+.devtest .hint.neg { color: var(--neg); }
+.splash-name.claim b, :root[data-theme="light"] .splash-name.claim b { color: #84F230; }

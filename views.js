@@ -1,4 +1,4 @@
-/* PFT 2.0.0 – Charts and all screens. */
+/* PFT 2.0.1 – Charts and all screens. */
 "use strict";
   /* ================= Derived data (rebuilt when data changes) ================= */
   let memo = { ver: -1 };
@@ -531,7 +531,11 @@
     const top = work.filter((q) => (+q.w || 0) === w), reps = top.map((q) => +q.r), minR = Math.min(...reps);
     const nums = String(tr || "").match(/\d+/g), hiR = nums ? +nums[nums.length - 1] : 12, loR = nums ? +nums[0] : null, lo = loR || hiR;
     const st = stepD(x), gap = daysBetween(last.s.date, on || todayISO()), K = (v) => fromW(v);   // st and the rounding in your unit, K back to kg
-    const wd = dispW(w);
+    let wd = dispW(w);
+    // 2.0.1 · a weight logged in the other unit (135 kg shown as 297.6 lb) is snapped to your step, so the plan is loadable
+    const off = Math.abs(wd * 4 - Math.round(wd * 4)) > 0.02;
+    if (off) wd = Math.max(st, Math.round(wd / st) * st);
+    const wH = off ? K(wd) : w, wM = Math.min(w, wH);
     // back after a break: ~90 % after 3 weeks, ~80 % after 8 weeks – rounded down to the step
     if (gap >= 21) {
       const f = gap >= 56 ? 0.8 : 0.9, nw = K(roundStep(wd * f, st));
@@ -549,18 +553,18 @@
       const nw = K(wd + st);
       // a step of more than 10 %: first more reps above the target, until the next weight fits your range
       if (st > wd * 0.1 + 1e-9 && e1(w, minR) < e1(nw, lo)) {
-        return { kind: "over", w, html: `<b>${esc(kg(w))} × ${minR + 1}</b>`,
+        return { kind: "over", w: wH, html: `<b>${esc(kg(wH))} × ${minR + 1}</b>`,
           tip: T(`All sets with ${kg(w)} done (${reps.join(", ")} reps). +${kg(K(st))} would be more than 10 % – first go for <b>${minR + 1} reps</b>, then ${esc(kg(nw))}.`, `Alle Sätze mit ${kg(w)} geschafft (${reps.join(", ")} Wdh.). +${kg(K(st))} wären mehr als 10 % – erst <b>${minR + 1} Wdh.</b>, dann ${esc(kg(nw))}.`),
-          met: (e2) => workSets(e2, "kg").some((q) => (+q.w || 0) >= w && +q.r >= minR + 1) };
+          met: (e2) => workSets(e2, "kg").some((q) => (+q.w || 0) >= wM && +q.r >= minR + 1) };
       }
       return { kind: "up", w: nw, html: `<b>${esc(kg(nw))} × ${repTxt(loR, hiR)}</b>`,
         tip: T(`All sets with ${kg(w)} done (${reps.join(", ")} reps). Next time: try <b>${esc(kg(nw))}</b>.`, `Alle Sätze mit ${kg(w)} geschafft (${reps.join(", ")} Wdh.). Nächstes Mal: <b>${esc(kg(nw))}</b> versuchen.`),
         met: (e2) => workSets(e2, "kg").some((q) => (+q.w || 0) >= nw && +q.r >= lo) };
     }
     const want = reps.map((r) => Math.min(hiR, r + 1)).sort((p, q) => q - p);
-    return { kind: stall ? "stall" : "reps", w, light: stall ? light : null, html: `<b>${esc(kg(w))} × ${reps.map((r) => Math.min(hiR, r + 1)).join(" · ")}</b>${stall ? `<small class="opt">${esc(T(`or ${kg(light)} and build up again`, `oder ${kg(light)} und neu aufbauen`))}</small>` : ""}`,
+    return { kind: stall ? "stall" : "reps", w: wH, light: stall ? light : null, html: `<b>${esc(kg(wH))} × ${reps.map((r) => Math.min(hiR, r + 1)).join(" · ")}</b>${stall ? `<small class="opt">${esc(T(`or ${kg(light)} and build up again`, `oder ${kg(light)} und neu aufbauen`))}</small>` : ""}`,
       tip: T(`Last time ${esc(kg(w))} × ${reps.join(", ")}. Next time: same weight, <b>one more rep</b> per set – up to ${hiR}, then ${esc(kg(K(wd + st)))}.`, `Letztes Mal ${esc(kg(w))} × ${reps.join(", ")}. Nächstes Mal: gleiches Gewicht, <b>eine Wiederholung mehr</b> pro Satz – bis ${hiR} Wdh., dann ${esc(kg(K(wd + st)))}.`) + esc(stallTxt),
-      met: (e2) => { const got = workSets(e2, "kg").filter((q) => (+q.w || 0) >= w).map((q) => +q.r).sort((p, q) => q - p); return want.every((r, k) => got[k] >= r); } };
+      met: (e2) => { const got = workSets(e2, "kg").filter((q) => (+q.w || 0) >= wM).map((q) => +q.r).sort((p, q) => q - p); return want.every((r, k) => got[k] >= r); } };
   }
   function goalOf(e, x, last) {
     if (!last) return null;
@@ -596,7 +600,7 @@
       ${backBar(edit ? T("Cancel", "Abbrechen") : "")}
       <header class="livehead">
         <span class="label">${esc(edit ? T("Edit workout", "Training bearbeiten") : d.sport === "cali" ? T("Calisthenics session", "Calisthenics-Einheit") : T("Workout running", "Training läuft"))}</span>
-        <input class="titlein" id="liveName" value="${esc(d.name)}" placeholder="${esc(ph === T("Workout", "Training") ? T("Name, e.g. Push", "Name, z. B. Push") : ph)}" maxlength="40" autocomplete="off" aria-label="${esc(T("Workout name", "Name des Trainings"))}">
+        <textarea class="titlein grow" id="liveName" rows="1" placeholder="${esc(ph === T("Workout", "Training") ? T("Name, e.g. Push", "Name, z. B. Push") : ph)}" maxlength="40" autocomplete="off" enterkeyhint="done" aria-label="${esc(T("Workout name", "Name des Trainings"))}">${esc(d.name)}</textarea>
       </header>
       <div class="livebar" id="liveBar"><div class="livemeta">${edit ? `<span>${esc(dayTxt(d.date))}</span>` : `<span class="lclock">${esc(T("Time", "Zeit"))} <b class="clock" id="liveClock">${clock((Date.now() - d.start) / 1000)}</b></span>`}<span>${esc(T("Sets", "Sätze"))} <b id="liveSets">${t.done}</b></span><span>${esc(T("Volume", "Volumen"))} <b id="liveVol">${tons(t.vol)}</b></span></div></div>
       ${d.ex.length ? d.ex.map((e, i) => exCard(e, i, d)).join("") : emptyBox(T("No exercise yet", "Noch keine Übung"), esc(T("Add exercises – or start a saved workout next time.", "Füge Übungen hinzu – oder starte beim nächsten Mal direkt ein gespeichertes Workout.")))}
@@ -1076,7 +1080,7 @@
       secGoals = `
       <section class="card" id="goalsCard">
         <span class="label">${esc(T("Daily nutrition goals (optional)", "Tagesziele Ernährung (optional)"))}</span>
-        <label class="field"><span class="hint">kcal</span><input id="goalKcal" inputmode="numeric" autocomplete="off" placeholder="${esc(T("e.g. 2600", "z. B. 2600"))}" value="${g.kcal || ""}"></label>
+        ${hideK() ? "" : `<label class="field"><span class="hint">kcal</span><input id="goalKcal" inputmode="numeric" autocomplete="off" placeholder="${esc(T("e.g. 2600", "z. B. 2600"))}" value="${g.kcal || ""}"></label>`}
         <span class="hint">${esc(T("Protein", "Eiweiß"))}</span>
         <div class="seg" role="group" aria-label="${esc(T("Protein goal", "Eiweißziel"))}"><button data-action="p-mode" data-arg="fixed" aria-pressed="${g.pMode !== "auto"}">${esc(T("Fixed (g)", "Fester Wert (g)"))}</button><button data-action="p-mode" data-arg="auto" aria-pressed="${g.pMode === "auto"}">${esc(T("From body weight", "Aus Körpergewicht"))}</button></div>
         ${g.pMode === "auto" ? `<label class="field"><span class="hint">${esc(T("Grams of protein per kg body weight", "Gramm Eiweiß pro kg Körpergewicht"))}</span><input id="goalPkg" inputmode="decimal" autocomplete="off" value="${esc(fmtIn(+g.pPerKg || 1.8))}"></label><p>${esc(curWeight() ? T(`= ${proteinGoal()} g a day at ${nf1.format(curWeight())} kg (7-day average).`, `= ${proteinGoal()} g pro Tag bei ${nf1.format(curWeight())} kg (Ø 7 Tage).`) : T("Log your weight under Progress → Body, then the goal is calculated.", "Trag dein Gewicht unter Fortschritt → Körper ein, dann wird das Ziel berechnet."))}</p>`
@@ -1115,7 +1119,7 @@
       <p class="hint">PFT ${esc(VERSION)}</p>`;
     const wg = db.settings.weekGoal || 3;
     const secWeek = `<section class="card"><span class="label">${esc(T("Weekly goal", "Wochenziel"))}</span>
-        <div class="seg seven" role="group" aria-label="${esc(T("Workouts per week", "Trainings pro Woche"))}">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<button data-action="week-goal" data-arg="${n}" aria-pressed="${n === wg}">${n}</button>`).join("")}</div>
+        <div class="wgstep" role="group" aria-label="${esc(T("Workouts per week", "Trainings pro Woche"))}"><button class="btn" data-action="week-goal" data-arg="${Math.max(1, wg - 1)}"${wg <= 1 ? " disabled" : ""} aria-label="${esc(T("One less", "Eins weniger"))}">−</button><span class="wgval"><b>${wg}</b> ${esc(T("per week", "pro Woche"))}</span><button class="btn" data-action="week-goal" data-arg="${Math.min(7, wg + 1)}"${wg >= 7 ? " disabled" : ""} aria-label="${esc(T("One more", "Eins mehr"))}">+</button></div>
         <p>${esc(T(`${wg}× a week – every sport counts, at most once a day. Your streak counts weeks with the goal reached; one week off in six doesn't break it.`, `${wg}× pro Woche – jede Sportart zählt, höchstens einmal pro Tag. Deine Serie zählt Wochen mit erreichtem Ziel; eine Pausenwoche in sechs Wochen bricht sie nicht.`))}</p></section>`;
     const secKcal = `<section class="card"><span class="label">${esc(T("Calories", "Kalorien"))}</span>
         <label class="check"><input type="checkbox" id="hideKcalChk"${db.settings.hideKcal ? " checked" : ""}><span>${esc(T("Hide calories", "Kalorien ausblenden"))}<br><span class="hint">${esc(T("PFT then only shows protein and your meals.", "Dann zeigt PFT nur Eiweiß und deine Mahlzeiten."))}</span></span></label>
@@ -1147,7 +1151,18 @@
     if (sub === "training") return page("Training", secRest + secLive);
     if (sub === "app") return page("App", secLang + secTheme + secUnits + secSports + secHap + secOpen);
     if (sub === "data") return page(T("Your data", "Deine Daten"), secData + secTrust + secMore + secSample);
-    if (sub === "help") return page(T("Help & about PFT", "Hilfe & Über PFT"), secHelp + foot);
+    /* 2.0.1 · device check: what only a real iPhone can answer, one tap each */
+    const dtRow = (k, title, note, btn) => `<div class="dtrow"><span class="main"><b>${esc(title)}</b><span class="hint" id="dt-${k}">${esc(note)}</span></span>${btn ? `<button class="btn sm" data-action="dev-test" data-arg="${k}">${esc(btn)}</button>` : ""}</div>`;
+    const secDev = `<details class="card devtest"><summary><span class="label">${esc(T("Device check", "Funktionstest"))}</span><span class="hint">${esc(T("Does everything work on this phone?", "Klappt auf diesem Gerät alles?"))}</span></summary>
+        ${dtRow("wake", T("Keep screen on", "Bildschirm anlassen"), "wakeLock" in navigator ? T("Tap to test for 10 seconds.", "Antippen – 10 Sekunden Test.") : T("Not available here – on iPhone from iOS 18.4 in the Home Screen app.", "Hier nicht verfügbar – auf dem iPhone ab iOS 18.4 in der Home-Bildschirm-App."), "wakeLock" in navigator ? T("Test", "Testen") : "")}
+        ${dtRow("hap", T("Haptics", "Haptik"), db.settings.haptics === false ? T("Switched off under More → App.", "Unter Mehr → App ausgeschaltet.") : T("Tap – you should feel a short tick.", "Antippen – du solltest ein kurzes Klicken spüren."), db.settings.haptics === false ? "" : T("Try", "Ausprobieren"))}
+        ${dtRow("cam", T("Camera (barcode)", "Kamera (Barcode)"), T("Asks for camera access once.", "Fragt einmal nach Kamera-Zugriff."), T("Test", "Testen"))}
+        ${dtRow("home", T("Home Screen app", "Home-Bildschirm-App"), STANDALONE ? T("Yes – running as an app.", "Ja – läuft als App.") : T("No – running in the browser. Saving works, but iPhone may clear browser data after weeks without use.", "Nein – läuft im Browser. Speichern klappt, aber das iPhone kann Browser-Daten nach Wochen ohne Nutzung löschen."), "")}
+        ${dtRow("store", T("Storage", "Speicher"), T("Checking …", "Wird geprüft …"), "")}
+        ${dtRow("tab", T("Only one window at a time", "Nur ein Fenster gleichzeitig"), navigator.locks ? T("Yes (Web Locks).", "Ja (Web Locks).") : "BroadcastChannel" in window ? T("Yes (fallback).", "Ja (Ersatzweg).") : T("Not supported – don't open PFT twice.", "Nicht unterstützt – PFT nicht doppelt öffnen."), "")}
+        ${dtRow("upd", T("Updates", "Updates"), `PFT ${VERSION} · ${navigator.serviceWorker && navigator.serviceWorker.controller ? T("works offline", "läuft offline") : T("offline mode not active yet", "Offline-Modus noch nicht aktiv")}`, T("Check", "Prüfen"))}
+      </details>`;
+    if (sub === "help") return page(T("Help & about PFT", "Hilfe & Über PFT"), secHelp + secDev + foot);
     const bd = lastBackupDays();
     const subs = [["goals", T("Goals", "Ziele"), T(`${wg}× a week${db.settings.goals.kcal && !db.settings.hideKcal ? ` · ${nf0.format(db.settings.goals.kcal)} kcal` : ""}${proteinGoal() ? ` · ${proteinGoal()} g ${T("protein", "Eiweiß")}` : ""}`, `${wg}× pro Woche${db.settings.goals.kcal && !db.settings.hideKcal ? ` · ${nf0.format(db.settings.goals.kcal)} kcal` : ""}${proteinGoal() ? ` · ${proteinGoal()} g Eiweiß` : ""}`)],
       ["training", "Training", T("Rest, sound, RIR, focus view, screen", "Pause, Ton, RIR, Fokus-Ansicht, Bildschirm")],
@@ -1319,9 +1334,9 @@
         ${live ? `<button class="addbig resume" data-action="resume" aria-label="${esc(T("Resume workout", "Training fortsetzen"))}"><span aria-hidden="true">▶</span><span class="rs"><span>${esc(T("Resume", "Weiter"))} · <span data-clock>${clock((Date.now() - draft.start) / 1000)}</span></span><small>${esc(draft.name || (draft.sport === "cali" ? "Calisthenics" : T("Free workout", "Freies Training")))}</small></span></button>`
           : nt ? `<button class="addbig next" data-action="start-tpl" data-arg="${esc(nt.id)}"><span aria-hidden="true">▶</span><span class="rs"><span>${esc(T(`Start ${nt.name || "workout"}`, `${nt.name || "Training"} starten`))}</span><small>${esc(nt.items.slice(0, 3).map((it) => exName(exOf(it.ex))).join(", "))}${nt.items.length > 3 ? " …" : ""}</small></span></button>`
           : `<button class="addbig" data-action="start"><span aria-hidden="true">+</span>${esc(T("Workout", "Training"))}</button>`}
+        ${!live && nt ? `<div class="altrow"><button class="linkbtn" data-action="start">${esc(T("other workout", "anderes Training"))}</button>${activeTpls().length > 1 ? `<button class="linkbtn" data-action="tpl-skip" data-arg="${esc(nt.id)}">${esc(T("Skip", "Überspringen"))} ›</button>` : ""}</div>` : ""}
         ${areaOn("food") ? `<button class="addbig alt" data-action="meal-quick"><span aria-hidden="true">+</span>${esc(T("Meal", "Mahlzeit"))}</button>` : ""}
       </div>
-      ${!live && nt ? `<div class="altrow"><button class="linkbtn" data-action="start">${esc(T("other workout", "anderes Training"))}</button>${activeTpls().length > 1 ? `<button class="linkbtn" data-action="tpl-skip" data-arg="${esc(nt.id)}">${esc(T("Skip", "Überspringen"))} ›</button>` : ""}</div>` : ""}
       ${comebackHTML(live, nt)}
       ${hubNotice(live, nr, bk, prs7)}
       <section class="todaycard${areaOn("food") ? "" : " nofood"}">
@@ -1409,13 +1424,13 @@
   const tplsSorted = () => db.mealTpls.slice().sort((a, b) => (b.last || "").localeCompare(a.last || "") || (b.used || 0) - (a.used || 0) || a.name.localeCompare(b.name));
   const pctKcal = (g, k, kcal) => (kcal > 0 ? Math.round((g * k / kcal) * 100) : 0);
   function macroBoxes(t, goals) {
-    const box = (lab, g, color, goal, factor) => `<div class="mbox"><span class="label">${esc(lab)}</span><b>${nf0.format(g)} g</b><small>${pctKcal(g, factor, t.kcal)} % kcal</small>${goal ? `<small>${esc(T("goal", "Ziel"))} ${goal} g</small>` : ""}${goal ? `<div class="bar"><span style="width:${Math.min(100, (g / goal) * 100).toFixed(1)}%;background:${color}"></span></div>` : `<div class="mbar"><span style="width:${Math.min(100, pctKcal(g, factor, t.kcal))}%;background:${color}"></span></div>`}</div>`;
+    const box = (lab, g, color, goal, factor) => `<div class="mbox"><span class="label">${esc(lab)}</span><b>${nf0.format(g)} g</b>${hideK() ? "" : `<small>${pctKcal(g, factor, t.kcal)} % kcal</small>`}${goal ? `<small>${esc(T("goal", "Ziel"))} ${goal} g</small>` : ""}${goal ? `<div class="bar"><span style="width:${Math.min(100, (g / goal) * 100).toFixed(1)}%;background:${color}"></span></div>` : `<div class="mbar"><span style="width:${Math.min(100, pctKcal(g, factor, t.kcal))}%;background:${color}"></span></div>`}</div>`;
     return `<div class="macros">${box(T("Protein", "Eiweiß"), t.p, "#71C3EB", goals.p, 4)}${box(T("Fat", "Fett"), t.f, "#EBAD71", 0, 9)}${box(T("Carbs", "Kohlenhydrate"), t.c, "#E7EB71", 0, 4)}</div>`;
   }
   /* one "My meal" line: tap the name to open it, the button logs it in one tap */
   function tplRowHTML(t, mainAction, d) {
     const s = sumMacros(t.items);
-    return `<div class="againrow"><button class="main linkish" data-action="${mainAction}" data-arg="${esc(t.id)}"><span class="t1"><span class="star" aria-label="${esc(T("My meal", "Meine Mahlzeit"))}">★</span> ${esc(t.name || T("Untitled", "Ohne Namen"))}</span><span class="t2">${nf0.format(s.kcal)} kcal · ${esc(macroLine(s))} g · ${esc(pl(t.items.length, "item"))}</span></button><button class="btn sm" data-action="mt-add" data-arg="${esc(t.id)}">+ ${esc(dayLabel(d))}</button></div>`;
+    return `<div class="againrow"><button class="main linkish" data-action="${mainAction}" data-arg="${esc(t.id)}"><span class="t1"><span class="star" aria-label="${esc(T("My meal", "Meine Mahlzeit"))}">★</span> ${esc(t.name || T("Untitled", "Ohne Namen"))}</span><span class="t2">${hideK() ? "" : `${nf0.format(s.kcal)} kcal · `}${esc(macroLine(s))} g · ${esc(pl(t.items.length, "item"))}</span></button><button class="btn sm" data-action="mt-add" data-arg="${esc(t.id)}">+ ${esc(dayLabel(d))}</button></div>`;
   }
   /* 2.0 · take over yesterday: per meal type or the whole day, amounts can be changed afterwards */
   function yesterdayHTML(d) {
@@ -1451,7 +1466,7 @@
       const k = mealSig(x); if (!k || seen.has(k)) continue; seen.add(k); recent.push(x); if (recent.length >= 6) break;
     }
     recent.splice(0, recent.length, ...bySlot(recent, (x) => x.type).slice(0, 3));
-    const again = recent.map((x) => `<div class="againrow"><span class="main"><span class="t1">${esc(x.name || mealSummary(x))}</span><span class="t2">${esc(T("recent", "zuletzt"))} ${esc(rel(x.date))} · ${nf0.format(sumMacros(x.items).kcal)} kcal · ${esc(macroLine(sumMacros(x.items)))} g</span></span><button class="btn sm" data-action="meal-again" data-arg="${esc(x.id)}">+ ${esc(dayLabel(d))}</button></div>`).join("");
+    const again = recent.map((x) => `<div class="againrow"><span class="main"><span class="t1">${esc(x.name || mealSummary(x))}</span><span class="t2">${esc(T("recent", "zuletzt"))} ${esc(rel(x.date))} · ${esc(enTxt(sumMacros(x.items)))}${hideK() ? "" : ` · ${esc(macroLine(sumMacros(x.items)))} g`}</span></span><button class="btn sm" data-action="meal-again" data-arg="${esc(x.id)}">+ ${esc(dayLabel(d))}</button></div>`).join("");
     const quick = `<section class="sec quick"><div class="sechead"><h2 class="sectitle">${esc(T("Quick add", "Schnell eintragen"))}</h2><span class="label">${esc(T("One tap", "Ein Tipp"))}</span></div>
       ${tplRows}${again}
       ${tplRows || again ? "" : `<p class="hint" style="padding:4px 0 8px">${esc(T("Meals you eat often show up here – save one in the meal editor with “★ Save as My meal”, e.g. your porridge.", "Hier erscheinen Mahlzeiten, die du oft isst – im Mahlzeit-Editor mit „★ Als meine Mahlzeit speichern“ ablegen, z. B. dein Porridge."))}</p>`}
@@ -1473,11 +1488,11 @@
       ${(() => { const ex = extrasOf(meals.flatMap((x) => x.items)); return ex.n ? `<p class="hint xline">${esc(extrasLine(ex))} <span>· ${esc(T("only foods with these values", "nur Lebensmittel mit Angaben"))}</span></p>` : ""; })()}
       <div class="addrow"><button class="addbig" data-action="meal-new"><span aria-hidden="true">+</span>${esc(T("Add meal", "Mahlzeit eintragen"))}</button><button class="addbig alt scanbig" data-action="scan-meal" aria-label="${esc(T("Scan a barcode into a new meal", "Barcode in eine neue Mahlzeit scannen"))}">${ICON_SCAN}<b>${esc(T("Scan", "Scannen"))}</b></button></div>
       <section class="sec">${rows || `<p class="hint" style="padding:6px 0">${esc(T("Nothing logged for this day yet.", "Für diesen Tag ist noch nichts eingetragen."))}</p>`}
-        ${meals.length && d <= todayISO() ? `<button class="daydone${db.settings.dayDone[d] ? " on" : ""}" data-action="day-done" data-arg="${d}" aria-pressed="${!!db.settings.dayDone[d]}"><span class="checkc${db.settings.dayDone[d] ? " on" : ""}" aria-hidden="true">${db.settings.dayDone[d] ? "✓" : ""}</span><span>${esc(T("Day complete – everything logged", "Tag vollständig – alles eingetragen"))}<small>${esc(T("makes the calorie estimate more accurate", "macht die Kalorienschätzung genauer"))}</small></span></button>` : ""}
+        ${meals.length && d <= todayISO() ? `<button class="daydone${db.settings.dayDone[d] ? " on" : ""}" data-action="day-done" data-arg="${d}" aria-pressed="${!!db.settings.dayDone[d]}"><span class="checkc${db.settings.dayDone[d] ? " on" : ""}" aria-hidden="true">${db.settings.dayDone[d] ? "✓" : ""}</span><span>${esc(T("Day complete – everything logged", "Tag vollständig – alles eingetragen"))}<small>${esc(hideK() ? T("counts towards your averages", "zählt für deine Durchschnittswerte") : T("makes the calorie estimate more accurate", "macht die Kalorienschätzung genauer"))}</small></span></button>` : ""}
       </section>
       ${yesterdayHTML(d)}
       ${quick}
-      <section class="sec">${navRow("food-new", "", esc(T("Add your own food", "Eigenes Lebensmittel anlegen")), esc(T(`Calories, protein, fat, carbs, sugar … from the pack${db.foods.length ? ` · ${db.foods.length} saved` : ""}`, `Kalorien, Eiweiß, Fett, KH, Zucker … von der Packung${db.foods.length ? ` · ${db.foods.length} gespeichert` : ""}`)))}${navRow("nav", "foods", esc(T("Foods", "Lebensmittel")), esc(T(`${FOODS.length} foods built in + search Open Food Facts`, `${FOODS.length} Lebensmittel eingebaut + Suche in Open Food Facts`)))}${navRow("goals", "", esc(T("Daily goals", "Tagesziele")), g.kcal || g.p ? esc(`${g.kcal ? `${nf0.format(g.kcal)} kcal` : ""}${g.kcal && g.p ? " · " : ""}${g.p ? `${g.p} g ${T("protein", "Eiweiß")}` : ""}`) : esc(T("Not set – under More", "Nicht gesetzt – unter Mehr")))}</section>
+      <section class="sec">${navRow("food-new", "", esc(T("Add your own food", "Eigenes Lebensmittel anlegen")), esc(T(`${hideK() ? "Protein" : "Calories, protein"}, fat, carbs, sugar … from the pack${db.foods.length ? ` · ${db.foods.length} saved` : ""}`, `${hideK() ? "Eiweiß" : "Kalorien, Eiweiß"}, Fett, KH, Zucker … von der Packung${db.foods.length ? ` · ${db.foods.length} gespeichert` : ""}`)))}${navRow("nav", "foods", esc(T("Foods", "Lebensmittel")), esc(T(`${FOODS.length} foods built in + search Open Food Facts`, `${FOODS.length} Lebensmittel eingebaut + Suche in Open Food Facts`)))}${navRow("goals", "", esc(T("Daily goals", "Tagesziele")), g.kcal || g.p ? esc(`${g.kcal ? `${nf0.format(g.kcal)} kcal` : ""}${g.kcal && g.p ? " · " : ""}${g.p ? `${g.p} g ${T("protein", "Eiweiß")}` : ""}`) : esc(T("Not set – under More", "Nicht gesetzt – unter Mehr")))}</section>
       ${chart ? `<details class="fhist" id="fHist"${state.fOpen ? " open" : ""}><summary>${esc(T("History 14/30 days", "Verlauf 14/30 Tage"))}</summary><div class="ctlrow">${pills("f-metric", m, [["kcal", "kcal"], ["p", T("Protein", "Eiweiß")]], T("Metric", "Kennzahl"))}${rangePills("f-range", state.fRange, ["14d", "30d"])}</div>${chart}</details>` : ""}
       <p class="hint">${esc(T("Values are typical averages per 100 g. For exact numbers, add the product from its pack or from Open Food Facts under Foods.", "Die Werte sind typische Durchschnittswerte pro 100 g. Für exakte Zahlen das Produkt von der Packung oder aus Open Food Facts unter Lebensmittel anlegen."))}</p>`;
   }
@@ -1591,7 +1606,7 @@
   function refreshItemRow(key, it) {
     const a = $("im-" + key), b = $("ik-" + key), S = $("mealTotals");
     if (a) a.textContent = itemSub(it);
-    if (b) b.innerHTML = `${nf0.format(it.kcal)}<small>kcal</small>`;
+    if (b) b.innerHTML = hideK() ? `${nf0.format(it.p)}<small>g E</small>` : `${nf0.format(it.kcal)}<small>kcal</small>`;
     if (S) S.innerHTML = mealTotalsHTML();
   }
   function setFx(dir) {
@@ -1633,9 +1648,9 @@
         <span class="hint">${esc(T("One per line or separated by commas. Amounts: g, ml, pcs, slices, tbsp, tsp, glass, cup, handful, can, serving, half … – also in German.", "Eins pro Zeile oder mit Komma getrennt. Mengen: g, ml, Stk, Scheiben, EL, TL, Glas, Tasse, Handvoll, Dose, Portion, halbe … – auch auf Englisch."))}</span></div>
       <section class="sec ilist" id="mealList">${mealListHTML()}</section>
       <div class="linkrow"><button class="linkbtn" data-action="food-new-meal">+ ${esc(T("Add your own food (from the pack)", "Eigenes Lebensmittel anlegen (von der Packung)"))}</button><button class="linkbtn scanlink" data-action="scan" data-arg="meal">${ICON_SCAN}${esc(T("Scan barcode", "Barcode scannen"))}</button></div>
-      <details class="qkcal"><summary>${esc(T("Only calories & protein (eating out)", "Nur kcal & Eiweiß eintragen (Restaurant)"))}</summary>
+      <details class="qkcal"><summary>${esc(hideK() ? T("Only protein (eating out)", "Nur Eiweiß eintragen (Restaurant)") : T("Only calories & protein (eating out)", "Nur kcal & Eiweiß eintragen (Restaurant)"))}</summary>
         <div class="qkrow"><label class="field"><span class="hint">${esc(T("What", "Was"))}</span><input id="qkName" autocomplete="off" placeholder="${esc(T("e.g. Pizza at Luigi's", "z. B. Pizza beim Italiener"))}"></label>
-        <label class="field"><span class="hint">kcal</span><input id="qkKcal" inputmode="numeric" autocomplete="off"></label><label class="field"><span class="hint">${esc(T("Protein g", "Eiweiß g"))}</span><input id="qkP" inputmode="decimal" autocomplete="off"></label></div>
+        ${hideK() ? "" : `<label class="field"><span class="hint">kcal</span><input id="qkKcal" inputmode="numeric" autocomplete="off"></label>`}<label class="field"><span class="hint">${esc(T("Protein g", "Eiweiß g"))}</span><input id="qkP" inputmode="decimal" autocomplete="off"></label></div>
         <button type="button" class="btn" data-action="meal-quickkcal">${esc(T("Add", "Hinzufügen"))}</button></details>
       <div id="mealPortion">${portionHTML()}</div>
       <section id="mealTotals">${mealTotalsHTML()}</section>
@@ -1650,13 +1665,13 @@
     commitPending();
     const items = d.items.filter((it) => it.g > 0).map(cleanItem);
     if (!items.length) { refreshMeal(); toast(T("Add at least one food", "Mindestens ein Lebensmittel eintragen")); return; }
-    const kc = nf0.format(sumMacros(items).kcal), name = d.name.trim().replace(/\s+/g, " ");
+    const kc = enTxt(sumMacros(items)), name = d.name.trim().replace(/\s+/g, " ");
     if (d.mode === "tpl") {
       if (!name) { refreshMeal(); toast(T("Give it a name", "Gib ihr einen Namen")); const n = $("mealName"); if (n) n.focus(); return; }
       const t = tplById2(d.id), rec = { ...(t || { id: d.id, created: todayISO(), used: 0 }), name, type: d.type, items };
       db.mealTpls = db.mealTpls.filter((x) => x.id !== rec.id).concat(rec);
       persist(); mealDraft = null; state.stack.pop(); render(); window.scrollTo(0, 0);
-      toast(T(`“${name}” saved · ${kc} kcal`, `„${name}“ gespeichert · ${kc} kcal`));
+      toast(T(`“${name}” saved · ${kc}`, `„${name}“ gespeichert · ${kc}`));
       return;
     }
     const meal = { id: d.id, date: d.date || todayISO(), time: d.time || "", type: d.type, ...(name ? { name } : {}), ...(d.tpl && tplById2(d.tpl) ? { tpl: d.tpl } : {}), items, ...(d.example ? { example: true } : {}) };
@@ -1664,7 +1679,7 @@
     db.meals = db.meals.filter((x) => x.id !== meal.id).concat(meal);
     state.foodDay = meal.date === todayISO() ? null : meal.date;
     persist(); mealDraft = null; state.stack.pop(); render(); window.scrollTo(0, 0);
-    toast(T(`Saved · ${kc} kcal`, `Gespeichert · ${kc} kcal`));
+    toast(T(`Saved · ${kc}`, `Gespeichert · ${kc}`));
   }
   /* "★ Save as My meal" from the meal editor (same name → that one gets updated) */
   function saveDraftAsTpl() {
@@ -1686,7 +1701,7 @@
     const m = { id: newId(), date, time: date === todayISO() ? nowTime() : "", type: t.type || guessMealType(), name: t.name, tpl: t.id, items: t.items.map((it) => calcItem({ ...it })) };
     db.meals.push(m); t.used = (t.used || 0) + 1; if ((t.last || "") < date) t.last = date;
     persist(); render();
-    toast(T(`${t.name} added · ${nf0.format(sumMacros(m.items).kcal)} kcal`, `${t.name} eingetragen · ${nf0.format(sumMacros(m.items).kcal)} kcal`), { label: T("Undo", "Rückgängig"), fn: () => { db.meals = db.meals.filter((x) => x.id !== m.id); Object.assign(t, prev); persist(); render(); } });
+    toast(T(`${t.name} added · ${enTxt(sumMacros(m.items))}`, `${t.name} eingetragen · ${enTxt(sumMacros(m.items))}`), { label: T("Undo", "Rückgängig"), fn: () => { db.meals = db.meals.filter((x) => x.id !== m.id); Object.assign(t, prev); persist(); render(); } });
   }
 
   /* ---------- Open Food Facts: millions of packed products, searched only when you tap the button ---------- */
@@ -1735,7 +1750,7 @@
     if (st.loading) return `<p class="hint offwait" role="status">${esc(T("Searching Open Food Facts …", "Suche in Open Food Facts …"))}</p>`;
     if (st.err) return `<div class="offerr"><p class="err" style="margin:0">${esc(T("Open Food Facts couldn't be reached – are you online? Try again in a moment.", "Open Food Facts war nicht erreichbar – bist du online? Gleich nochmal versuchen."))}</p><button type="button" class="btn sm" data-action="off-search" data-arg="${ctx}">${esc(T("Try again", "Nochmal"))}</button></div>`;
     if (!st.list.length) return `<p class="hint">${esc(T("Nothing found on Open Food Facts. Try fewer or other words – or the barcode number.", "Nichts in Open Food Facts gefunden. Weniger oder andere Wörter versuchen – oder die Barcode-Nummer."))}</p>`;
-    return `<div class="sechead offhead"><h2 class="sectitle">Open Food Facts</h2><span class="label">${esc(T("per 100 g", "pro 100 g"))}</span></div>${st.list.map((x, i) => `<button type="button" class="pickrow offrow" data-action="off-pick" data-arg="${i}"><span class="main"><span class="t1">${esc(x.name)}</span><span class="t2">${esc([x.brand, x.qty].filter(Boolean).join(" · "))}${x.brand || x.qty ? " · " : ""}${nf0.format(x.kcal)} kcal · ${esc(macroLine1(x))} g</span></span><span class="chev" aria-hidden="true">›</span></button>`).join("")}${credit}`;
+    return `<div class="sechead offhead"><h2 class="sectitle">Open Food Facts</h2><span class="label">${esc(T("per 100 g", "pro 100 g"))}</span></div>${st.list.map((x, i) => `<button type="button" class="pickrow offrow" data-action="off-pick" data-arg="${i}"><span class="main"><span class="t1">${esc(x.name)}</span><span class="t2">${esc([x.brand, x.qty].filter(Boolean).join(" · "))}${x.brand || x.qty ? " · " : ""}${hideK() ? "" : `${nf0.format(x.kcal)} kcal · `}${esc(macroLine1(x))} g</span></span><span class="chev" aria-hidden="true">›</span></button>`).join("")}${credit}`;
   }
   function renderOff() {
     if (!offState) return;
@@ -1754,7 +1769,7 @@
   function viewFoods() {
     const q = state.foodQ || "";
     const list = q ? searchFoods(q, 30) : FOODS;
-    const row = (x) => `<button class="row" data-action="food-open" data-arg="${esc(x.id)}">${badge(foodName(x), x.own ? "#84F230" : "#71EBD0")}<span class="main"><span class="t1">${esc(foodName(x))}${x.own ? `<span class="tag">${esc(T("Own", "Eigene"))}</span>` : ""}</span><span class="t2">${x.brand ? `${esc(x.brand)} · ` : ""}${nf0.format(x.kcal)} kcal · ${esc(macroLine1(x))} g · ${esc(foodSrc(x))}${x.u.pc ? ` · 1 ${esc(unitTxt("pc", 1))} = ${nf.format(x.u.pc)} g` : x.u.slice ? ` · 1 ${esc(unitTxt("slice", 1))} = ${nf.format(x.u.slice)} g` : ""}</span></span><span class="val"></span><span class="chev" aria-hidden="true">›</span></button>`;
+    const row = (x) => `<button class="row" data-action="food-open" data-arg="${esc(x.id)}">${badge(foodName(x), x.own ? "#84F230" : "#71EBD0")}<span class="main"><span class="t1">${esc(foodName(x))}${x.own ? `<span class="tag">${esc(T("Own", "Eigene"))}</span>` : ""}</span><span class="t2">${x.brand ? `${esc(x.brand)} · ` : ""}${hideK() ? "" : `${nf0.format(x.kcal)} kcal · `}${esc(macroLine1(x))} g · ${esc(foodSrc(x))}${x.u.pc ? ` · 1 ${esc(unitTxt("pc", 1))} = ${nf.format(x.u.pc)} g` : x.u.slice ? ` · 1 ${esc(unitTxt("slice", 1))} = ${nf.format(x.u.slice)} g` : ""}</span></span><span class="val"></span><span class="chev" aria-hidden="true">›</span></button>`;
     let body;
     const sug = q && !list.length ? suggestFoods(q, 5) : [];
     if (q) body = `<section class="sec">${list.map(row).join("") || (sug.length ? `<div class="sechead"><h2 class="sectitle">${esc(T("Did you mean", "Meintest du"))}</h2></div>${sug.map(row).join("")}` : `<p class="hint">${esc(T("Nothing found in the app.", "In der App nichts gefunden."))}</p>`)}</section><section class="sec offsec" id="foodsOff">${offBlockHTML("foods", q)}</section>`;
@@ -2053,9 +2068,9 @@
   const LOGO = `<svg class="pftlogo" viewBox="0 0 562.75 250" preserveAspectRatio="xMinYMid meet" aria-hidden="true"><use href="#pftMark"/></svg>`;
   function logoNow() {
     const td = todayISO(), trained = db.sessions.some((s) => s.date === td), live = !!(draft && !draft.editOf);
-    const fd = mealsTot(db.meals.filter((m) => m.date === td)), g = +db.settings.goals.kcal || 0;
-    const t = trained ? 1 : live ? 0.5 : 0, f = g ? Math.min(1, fd.kcal / g) : fd.kcal > 0 ? 1 : 0;
-    const lab = `${trained ? T("Trained today", "Heute trainiert") : live ? T("Workout running", "Training läuft") : T("No workout yet today", "Heute noch kein Training")} · ${T("eaten", "gegessen")} ${nf0.format(fd.kcal)}${g ? ` / ${nf0.format(g)}` : ""} kcal`;
+    const fd = mealsTot(db.meals.filter((m) => m.date === td)), hk = hideK(), g = hk ? proteinGoal() || 0 : +db.settings.goals.kcal || 0, v = hk ? fd.p : fd.kcal;
+    const t = trained ? 1 : live ? 0.5 : 0, f = g ? Math.min(1, v / g) : v > 0 ? 1 : 0;
+    const lab = `${trained ? T("Trained today", "Heute trainiert") : live ? T("Workout running", "Training läuft") : T("No workout yet today", "Heute noch kein Training")} · ${hk ? T("protein", "Eiweiß") : T("eaten", "gegessen")} ${nf0.format(v)}${g ? ` / ${nf0.format(g)}` : ""} ${hk ? "g" : "kcal"}`;
     return { t, f, lab };
   }
   const logoBars = (st) => `<button type="button" class="lgbars" data-action="logo-info" aria-label="${esc(st.lab)}"><i class="lb-t"><b style="width:${(st.t * 100).toFixed(1)}%"></b></i><i class="lb-f"><b style="width:${(st.f * 100).toFixed(1)}%"></b></i></button>`;
@@ -2148,17 +2163,17 @@
       const md = new Map(); for (const m of db.meals) if (m.date >= ws && m.date <= we) md.set(m.date, (md.get(m.date) || 0) + sumMacros(m.items).kcal);
       weeks.push({ ws, avg: wl.reduce((x, w) => x + w.kg, 0) / wl.length, n: wl.length, kcal: md.size ? [...md.values()].reduce((x, y) => x + y, 0) / md.size : null });
     }
-    const wkRows = weeks.map((w, k) => { const prev = weeks[k + 1], d = prev && daysBetween(prev.ws, w.ws) === 7 ? w.avg - prev.avg : null; return `<div class="kpirow"><span class="k">${esc(wkLabel(w.ws))}<small class="hint" style="display:block;font-weight:400">${esc(pl(w.n, "entry"))}${w.kcal ? ` · Ø ${nf0.format(w.kcal)} kcal` : ""}</small></span><span class="v"><b>${esc(kg1(w.avg))}</b></span>${d == null ? `<span class="dl">–</span>` : `<span class="dl">${sign(d)}${nf1.format(Math.abs(d))} kg</span>`}</div>`; }).join("");
-    const est = energyEstimate();
+    const wkRows = weeks.map((w, k) => { const prev = weeks[k + 1], d = prev && daysBetween(prev.ws, w.ws) === 7 ? w.avg - prev.avg : null; return `<div class="kpirow"><span class="k">${esc(wkLabel(w.ws))}<small class="hint" style="display:block;font-weight:400">${esc(pl(w.n, "entry"))}${w.kcal && !hideK() ? ` · Ø ${nf0.format(w.kcal)} kcal` : ""}</small></span><span class="v"><b>${esc(kg1(w.avg))}</b></span>${d == null ? `<span class="dl">–</span>` : `<span class="dl">${sign(d)}${nf1.format(Math.abs(d))} kg</span>`}</div>`; }).join("");
+    const est = hideK() ? null : energyEstimate();
     const estHead = `<span class="label">${esc(T("Your calories in context", "Deine Kalorien im Bezug"))}</span>`;
-    const estCard = est && est.tdee != null ? `<section class="card">${estHead}<p style="color:var(--ink)">${T(`Last 4 weeks: Ø <b>${nf0.format(est.kcal)} kcal</b> a day eaten, weight <b>${sign(est.perWeek)}${nf1.format(Math.abs(est.perWeek))} kg</b> per week. Estimated maintenance: <b>${nf0.format(est.lo)}–${nf0.format(est.hi)} kcal</b> a day (about ${nf0.format(est.tdee)}).`, `Letzte 4 Wochen: Ø <b>${nf0.format(est.kcal)} kcal</b> pro Tag gegessen, Gewicht <b>${sign(est.perWeek)}${nf1.format(Math.abs(est.perWeek))} kg</b> pro Woche. Geschätzter Erhaltungsbedarf: <b>${nf0.format(est.lo)}–${nf0.format(est.hi)} kcal</b> pro Tag (etwa ${nf0.format(est.tdee)}).`)}</p><p>${esc(T(`From ${est.days} complete days – today and days with much less than usual don't count. A rough estimate (7,700 kcal ≈ 1 kg), no medical advice.`, `Aus ${est.days} vollständigen Tagen – heute und Tage mit deutlich weniger als sonst zählen nicht. Grobe Schätzung (7.700 kcal ≈ 1 kg), keine medizinische Beratung.`))}</p></section>`
+    const estCard = hideK() ? "" : est && est.tdee != null ? `<section class="card">${estHead}<p style="color:var(--ink)">${T(`Last 4 weeks: Ø <b>${nf0.format(est.kcal)} kcal</b> a day eaten, weight <b>${sign(est.perWeek)}${nf1.format(Math.abs(est.perWeek))} kg</b> per week. Estimated maintenance: <b>${nf0.format(est.lo)}–${nf0.format(est.hi)} kcal</b> a day (about ${nf0.format(est.tdee)}).`, `Letzte 4 Wochen: Ø <b>${nf0.format(est.kcal)} kcal</b> pro Tag gegessen, Gewicht <b>${sign(est.perWeek)}${nf1.format(Math.abs(est.perWeek))} kg</b> pro Woche. Geschätzter Erhaltungsbedarf: <b>${nf0.format(est.lo)}–${nf0.format(est.hi)} kcal</b> pro Tag (etwa ${nf0.format(est.tdee)}).`)}</p><p>${esc(T(`From ${est.days} complete days – today and days with much less than usual don't count. A rough estimate (7,700 kcal ≈ 1 kg), no medical advice.`, `Aus ${est.days} vollständigen Tagen – heute und Tage mit deutlich weniger als sonst zählen nicht. Grobe Schätzung (7.700 kcal ≈ 1 kg), keine medizinische Beratung.`))}</p></section>`
       : `<section class="card">${estHead}<p>${esc(est && est.weightOk ? T(`${est.need} more complete ${est.need === 1 ? "day" : "days"} with meals, then PFT estimates how many calories keep your weight (${est.n} of 14 so far).`, `Noch ${est.need} vollständige ${est.need === 1 ? "Tag" : "Tage"} mit Mahlzeiten, dann schätzt PFT, wie viele Kalorien dein Gewicht halten (bisher ${est.n} von 14).`) : T("Log your weight a few times a week and your meals on at least 14 complete days within 4 weeks – then PFT estimates how many calories you need to keep your weight.", "Trag dein Gewicht ein paar Mal pro Woche und deine Mahlzeiten an mindestens 14 vollständigen Tagen innerhalb von 4 Wochen ein – dann schätzt PFT, wie viele Kalorien du brauchst, um dein Gewicht zu halten."))}</p></section>`;
     const auto = g.pMode === "auto", f = +g.pPerKg || 1.8;
     // the goal itself is set in one place only (More → Daily goals); here just the result
     const pg = proteinGoal();
     const protCard = `<section class="card protcard"><div class="pc-head"><span class="label">${esc(T("Protein goal", "Eiweißziel"))}</span><button class="linkbtn" data-action="goals">${esc(T("change", "ändern"))} ›</button></div>
       <p class="pc-val">${pg ? `<b>${pg} g</b> ${esc(T("a day", "pro Tag"))}` : esc(T("Not set", "Nicht gesetzt"))}${auto && pg ? ` <small>(${esc(nf1.format(f))} g × ${esc(kg1(cw))})</small>` : !auto && pg ? ` <small>(${esc(T("fixed value", "fester Wert"))})</small>` : ""}</p>
-      ${!pg || !auto ? `<p class="hint">${esc(T("Under More → Daily goals it can follow your body weight (e.g. 1.8 g per kg).", "Unter Mehr → Tagesziele kann es sich nach deinem Körpergewicht richten (z. B. 1,8 g pro kg)."))}</p>` : ""}</section>`;
+      ${!pg || !auto ? `<p class="hint">${esc(T("Under More → Goals it can follow your body weight (e.g. 1.8 g per kg).", "Unter Mehr → Ziele kann es sich nach deinem Körpergewicht richten (z. B. 1,8 g pro kg)."))}</p>` : ""}</section>`;
     const list = L.slice().reverse().slice(0, state.wAll ? 400 : 8).map((w) => `<button class="row nobadge" data-action="w-edit" data-arg="${w.date}"><span class="main"><span class="t1">${esc(kg1(w.kg))}</span><span class="t2">${esc(dayTxt(w.date))}</span></span><span class="val"></span><span class="chev" aria-hidden="true">›</span></button>`).join("");
     return `
       ${head}
@@ -2279,7 +2294,7 @@
       else if (pk >= 1.6) add("good", T("Enough protein", "Genug Eiweiß"), T(`Ø ${nf1.format(pk)} g per kg body weight.`, `Ø ${nf1.format(pk)} g pro kg Körpergewicht.`));
     }
     const kg = +db.settings.goals.kcal || 0;
-    if (F.full >= 5 && kg && F.kcal < kg * 0.75 && Lo.acwr != null && Lo.acwr >= 1) add("warn", T("Eating well below your goal", "Deutlich unter deinem Kalorienziel"), T(`Ø ${nf0.format(F.kcal)} of ${nf0.format(kg)} kcal while training a lot – recovery suffers.`, `Ø ${nf0.format(F.kcal)} von ${nf0.format(kg)} kcal bei viel Training – das bremst die Erholung.`), 0.5);
+    if (!hideK() && F.full >= 5 && kg && F.kcal < kg * 0.75 && Lo.acwr != null && Lo.acwr >= 1) add("warn", T("Eating well below your goal", "Deutlich unter deinem Kalorienziel"), T(`Ø ${nf0.format(F.kcal)} of ${nf0.format(kg)} kcal while training a lot – recovery suffers.`, `Ø ${nf0.format(F.kcal)} von ${nf0.format(kg)} kcal bei viel Training – das bremst die Erholung.`), 0.5);
     if (a.body.ch != null && w && a.body.ch / w < -0.01 * Math.max(1, daysBetween(R.p.from, R.end) / 7) && Lo.acwr != null && Lo.acwr >= 1) add("info", T("Losing weight fast", "Schnelle Gewichtsabnahme"), T(`${nf1.format(a.body.ch)} kg in this period while training hard – keep protein up.`, `${nf1.format(a.body.ch)} kg im Zeitraum bei hartem Training – Eiweiß hochhalten.`), 0.5);
     // 1.9.1 · "time to recover" needs a real fatigue signal (weaker performance, no rest day, long streak) – the ratio alone never does it
     const tired = sig.some((x) => x.tag === "tired");
@@ -2340,7 +2355,7 @@
     if (F.days) {
       if (F.pHas) { const q = F.pGoal / F.days; (q >= 0.7 ? G : q < 0.4 ? W : I).push({ h: T(`Protein goal on ${F.pGoal} of ${F.days} days`, `Eiweißziel an ${F.pGoal} von ${F.days} Tagen`), d: T(`Ø ${nf0.format(F.p)} g a day${R.wAvg ? ` · ${nf1.format(F.p / R.wAvg)} g per kg` : ""}.`, `Ø ${nf0.format(F.p)} g pro Tag${R.wAvg ? ` · ${nf1.format(F.p / R.wAvg)} g pro kg` : ""}.`) }); }
       const g = +db.settings.goals.kcal || 0;
-      if (g && F.full) { const q = (F.kcal - g) / g; if (Math.abs(q) <= 0.08) G.push({ h: T("Calories on target", "Kalorien im Ziel"), d: T(`Ø ${nf0.format(F.kcal)} kcal against a goal of ${nf0.format(g)}.`, `Ø ${nf0.format(F.kcal)} kcal bei einem Ziel von ${nf0.format(g)}.`) }); else I.push({ h: T(`Calories ${pctTxt(q)} vs. goal`, `Kalorien ${pctTxt(q)} ggü. Ziel`), d: T(`Ø ${nf0.format(F.kcal)} kcal against a goal of ${nf0.format(g)}.`, `Ø ${nf0.format(F.kcal)} kcal bei einem Ziel von ${nf0.format(g)}.`) }); }
+      if (g && F.full && !hideK()) { const q = (F.kcal - g) / g; if (Math.abs(q) <= 0.08) G.push({ h: T("Calories on target", "Kalorien im Ziel"), d: T(`Ø ${nf0.format(F.kcal)} kcal against a goal of ${nf0.format(g)}.`, `Ø ${nf0.format(F.kcal)} kcal bei einem Ziel von ${nf0.format(g)}.`) }); else I.push({ h: T(`Calories ${pctTxt(q)} vs. goal`, `Kalorien ${pctTxt(q)} ggü. Ziel`), d: T(`Ø ${nf0.format(F.kcal)} kcal against a goal of ${nf0.format(g)}.`, `Ø ${nf0.format(F.kcal)} kcal bei einem Ziel von ${nf0.format(g)}.`) }); }
       if (F.days < days * 0.5 && days >= 7) I.push({ h: T(`Food logged on ${F.days} of ${days} days`, `Essen an ${F.days} von ${days} Tagen erfasst`), d: T("The averages only count complete days.", "Die Durchschnitte zählen nur vollständige Tage.") });
     }
     if (a.body.ch != null) I.push({ h: T(`Body weight ${a.body.ch > 0 ? "+" : a.body.ch < 0 ? "−" : "±"}${nf1.format(Math.abs(a.body.ch))} kg`, `Körpergewicht ${a.body.ch > 0 ? "+" : a.body.ch < 0 ? "−" : "±"}${nf1.format(Math.abs(a.body.ch))} kg`), d: T(`From the first to the last week, Ø ${nf1.format(a.body.avg)} kg.`, `Von der ersten bis zur letzten Woche, Ø ${nf1.format(a.body.avg)} kg.`) });
@@ -2362,7 +2377,7 @@
       if (a.prs.length) S.push(T(`${pl(a.prs.length, "record")} fell.`, `${capF(pl(a.prs.length, "record"))} ${a.prs.length === 1 ? "ist" : "sind"} gefallen.`));
     } else S.push(T("No training was logged in this period.", "In diesem Zeitraum wurde kein Training eingetragen."));
     const F = a.food;
-    if (F.full) S.push(T(`On ${pl(F.full, "day")} with complete food logs you ate Ø ${nf0.format(F.kcal)} kcal and ${nf0.format(F.p)} g protein.`, `An ${onDays(F.full)} mit vollständig erfasstem Essen waren es Ø ${nf0.format(F.kcal)} kcal und ${nf0.format(F.p)} g Eiweiß.`));
+    if (F.full) S.push(hideK() ? T(`On ${pl(F.full, "day")} with complete food logs you ate Ø ${nf0.format(F.p)} g protein.`, `An ${onDays(F.full)} mit vollständig erfasstem Essen waren es Ø ${nf0.format(F.p)} g Eiweiß.`) : T(`On ${pl(F.full, "day")} with complete food logs you ate Ø ${nf0.format(F.kcal)} kcal and ${nf0.format(F.p)} g protein.`, `An ${onDays(F.full)} mit vollständig erfasstem Essen waren es Ø ${nf0.format(F.kcal)} kcal und ${nf0.format(F.p)} g Eiweiß.`));
     if (a.body.n) S.push(T(`Body weight averaged ${nf1.format(a.body.avg)} kg.`, `Das Körpergewicht lag im Schnitt bei ${nf1.format(a.body.avg)} kg.`));
     if (V.level !== "none") S.push(T(`Load check: ${VERDICT[V.level].h()}`, `Belastung: ${VERDICT[V.level].h()}`));
     return S.map((x) => x.replace(/ %/g, " %"));
@@ -2627,11 +2642,11 @@
     const cmpPills = p.type === "y" ? "" : `<div class="st-cmpsel">${pills("rep-cmp", mode, [["prev", cmpName(p.type, "prev")], ["yoy", cmpName(p.type, "yoy")]], T("Compare with", "Vergleichen mit"))}</div>`;
     const S = [];
     /* 1 · Hero */
-    const heroBig = a.n ? stNum(a.dur, "h") : a.food.full ? stNum(a.food.kcal, "kcal") : "–";
+    const heroBig = a.n ? stNum(a.dur, "h") : a.food.full ? (hideK() ? `${stNum(a.food.p, "g")}<small> g</small>` : stNum(a.food.kcal, "kcal")) : "–";
     S.push(stScene("sc-hero", stBgHero(R), `
       <span class="st-kick rv">${esc(kindTxt)}${R.running ? ` · ${esc(T("so far", "Zwischenstand"))}` : ""}</span>
       <h1 class="st-title rv d1">${esc(title)}</h1>
-      <div class="st-figure rv d2"><span class="label">${esc(a.n ? T("Training time", "Trainingszeit") : T("Ø calories a day", "Ø Kalorien pro Tag"))}</span><b class="st-big">${heroBig}</b></div>
+      <div class="st-figure rv d2"><span class="label">${esc(a.n ? T("Training time", "Trainingszeit") : hideK() ? T("Ø protein a day", "Ø Eiweiß pro Tag") : T("Ø calories a day", "Ø Kalorien pro Tag"))}</span><b class="st-big">${heroBig}</b></div>
       <p class="st-sub rv d3">${a.n ? `<span class="nw"><b>${esc(pl(a.n, "session"))}</b></span><span class="dotsep">·</span><span class="nw">${esc(T(`${a.dayN} training days`, `${a.dayN} Trainingstage`))}</span>${a.prs.length ? `<span class="dotsep">·</span><span class="nw"><b class="hl">${esc(pl(a.prs.length, "record"))}</b></span>` : ""}` : esc(T("No training logged", "Kein Training eingetragen"))}</p>
       <p class="st-note rv d3">${esc(`${dayMonth.format(isoDate(p.from))} – ${dateFmt.format(isoDate(p.to))}`)}${R.running ? ` · ${esc(T(`interim report up to today, compared up to the same day`, `Zwischenstand bis heute, verglichen bis zum gleichen Tag`))}` : ""}</p>
       ${cmpPills}
@@ -2663,7 +2678,7 @@
       return `<div class="st-cmp rv" style="--d:${i * 90}ms"><span class="label">${esc(label)}</span><b class="st-delta ${good}">${q == null ? esc(cur ? T("new", "neu") : "–") : esc(pctTxt(q))}</b>
         <div class="st-pair"><span style="--w:${(cur / mx).toFixed(3)}"></span><span class="prev" style="--w:${(other / mx).toFixed(3)}"></span></div><small>${esc(fmt(cur))} ${esc(T("against", "gegenüber"))} ${esc(fmt(other))}</small></div>`;
     };
-    const cmps = [[T("Training time", "Trainingszeit"), a.dur, b.dur, repDur], [T("Sessions", "Einheiten"), a.n, b.n, n0], [T("Gym volume", "Gym-Volumen"), a.vol, b.vol, tons], [T("Hard sets", "Harte Sätze"), a.sets, b.sets, n0], [T("Running", "Laufen"), a.run.km, b.run.km, (x) => `${nf1.format(x)} km`], [T("Ø calories (logged days)", "Ø Kalorien (erfasste Tage)"), a.food.kcal, b.food.kcal, (x) => `${n0(x)} kcal`], [T("Ø protein", "Ø Eiweiß"), a.food.p, b.food.p, (x) => `${n0(x)} g`]]
+    const cmps = [[T("Training time", "Trainingszeit"), a.dur, b.dur, repDur], [T("Sessions", "Einheiten"), a.n, b.n, n0], [T("Gym volume", "Gym-Volumen"), a.vol, b.vol, tons], [T("Hard sets", "Harte Sätze"), a.sets, b.sets, n0], [T("Running", "Laufen"), a.run.km, b.run.km, (x) => `${nf1.format(x)} km`], [T("Ø calories (logged days)", "Ø Kalorien (erfasste Tage)"), a.food.kcal, b.food.kcal, (x) => `${n0(x)} kcal`], [T("Ø protein", "Ø Eiweiß"), a.food.p, b.food.p, (x) => `${n0(x)} g`]].filter((x) => !(hideK() && x[3] && String(x[0]).includes(T("calories", "Kalorien"))))
       .filter((c) => c[1] > 0 || c[2] > 0).slice(0, long ? 7 : 5);
     if (cmps.length) S.push(stScene("sc-cmp", stBgGrid(), `<span class="st-kick rv">${esc(T("vs.", "ggü."))} ${esc(periodName(R.c))}</span><h2 class="st-h rv d1">${esc(T("In comparison.", "Im Vergleich."))}</h2><div class="st-cmps">${cmps.map((c, i) => cmpRow(c[0], c[1], c[2], c[3], i)).join("")}</div>`));
     /* 3b · Rhythm: calendar, weekdays, streaks */
@@ -2711,16 +2726,18 @@
     }
     /* 6 · Nutrition */
     if (a.food.days) {
-      const F = a.food, fd = foodDays(R), g = +db.settings.goals.kcal || 0, kc = F.p * 4 + F.f * 9 + F.c * 4 || 1;
+      const HK = hideK(), mf = HK ? [1, 1, 1] : [4, 9, 4];
+      const F = a.food, fd = foodDays(R), g = HK ? proteinGoal() || 0 : +db.settings.goals.kcal || 0, kc = F.p * mf[0] + F.f * mf[1] + F.c * mf[2] || 1;
+      const ev = (x) => (HK ? x.p : x.kcal), eu = HK ? "g" : "kcal";
       const tk = fd.map((x) => (fd.length <= 31 ? String(+x.d.slice(8)) : dayMonth.format(isoDate(x.d)).replace(/\.$/, "")));
       const daily = fd.length <= 62 ? fd : null, wk = R.bk.filter((x) => !x.run);
       S.push(stScene("sc-food", stBgFood(), `<span class="st-kick rv kc" style="--c:#71EBD0">${esc(T("Nutrition", "Ernährung"))}</span><h2 class="st-h rv d1">${esc(T("What you ate.", "Was du gegessen hast."))}</h2>
-        <div class="st-figure rv d2"><span class="label">${esc(T("Ø calories per complete day", "Ø Kalorien pro vollständigem Tag"))}</span><b class="st-big">${F.full ? `${stNum(F.kcal, "kcal")}<small> kcal</small>` : "–"}</b><span class="st-note">${esc(F.full ? T(`from ${pl(F.full, "day")} – today and days far below your usual don't count`, `aus ${pl(F.full, "day")} – heute und Tage weit unter dem Üblichen zählen nicht`) : T("no complete day yet", "noch kein vollständiger Tag"))}</span></div>
+        <div class="st-figure rv d2"><span class="label">${esc(HK ? T("Ø protein per complete day", "Ø Eiweiß pro vollständigem Tag") : T("Ø calories per complete day", "Ø Kalorien pro vollständigem Tag"))}</span><b class="st-big">${F.full ? (HK ? `${stNum(F.p, "g")}<small> g</small>` : `${stNum(F.kcal, "kcal")}<small> kcal</small>`) : "–"}</b><span class="st-note">${esc(F.full ? T(`from ${pl(F.full, "day")} – today and days far below your usual don't count`, `aus ${pl(F.full, "day")} – heute und Tage weit unter dem Üblichen zählen nicht`) : T("no complete day yet", "noch kein vollständiger Tag"))}</span></div>
         <div class="st-facts rv d2"><div><span class="label">${esc(T("Ø protein", "Ø Eiweiß"))}</span><b>${n0(F.p)} g</b></div><div><span class="label">${esc(T("per kg", "pro kg"))}</span><b>${R.wAvg ? `${nf1.format(F.p / R.wAvg)} g` : "–"}</b></div><div><span class="label">${esc(T("Protein goal", "Eiweißziel"))}</span><b>${F.pHas ? `${F.pGoal}/${F.days}` : "–"}</b></div><div><span class="label">${esc(T("Days logged", "Erfasste Tage"))}</span><b>${F.days}</b></div></div>
-        <div class="st-macros rv d3" aria-label="${esc(T("Macro split", "Makro-Verteilung"))}"><span style="--w:${(F.p * 4 / kc).toFixed(3)};background:#71C3EB"></span><span style="--w:${(F.f * 9 / kc).toFixed(3)};background:#EBAD71"></span><span style="--w:${(F.c * 4 / kc).toFixed(3)};background:#E7EB71"></span></div>
-        <div class="legend rv"><span><i style="border-color:#71C3EB;border-top-width:6px"></i>${esc(T("Protein", "Eiweiß"))} ${nf0.format(F.p * 4 / kc * 100)} %</span><span><i style="border-color:#EBAD71;border-top-width:6px"></i>${esc(T("Fat", "Fett"))} ${nf0.format(F.f * 9 / kc * 100)} %</span><span><i style="border-color:#E7EB71;border-top-width:6px"></i>${esc(T("Carbs", "KH"))} ${nf0.format(F.c * 4 / kc * 100)} %</span></div>
-        ${daily ? `<h3 class="st-h3 rv">${esc(T("Calories per day", "Kalorien pro Tag"))}</h3><div class="st-chart rv" data-tiphost>${stBarsSVG(daily.map((x) => x.kcal), null, tk, { goal: g, color: "#71EBD0", labs: daily.map((x) => dayTxt(x.d)), tip: (i) => { const x = daily[i]; return [dayTxt(x.d), x.kcal ? `${nf0.format(x.kcal)} kcal` : T("nothing logged", "nichts erfasst"), x.kcal ? `${T("Protein", "Eiweiß")} ${nf0.format(x.p)} g · ${T("F", "F")} ${nf0.format(x.f)} g · ${T("C", "KH")} ${nf0.format(x.c)} g` : "", g ? `${T("Goal", "Ziel")}: ${nf0.format(g)} kcal` : ""]; }, aria: T("Calories per day", "Kalorien pro Tag") })}</div>${g ? `<div class="legend rv"><span><i style="border-color:#71EBD0;border-top-width:6px"></i>kcal</span><span><i style="border-color:var(--ink);border-top-style:dashed"></i>${esc(T("Goal", "Ziel"))} ${nf0.format(g)}</span></div>` : ""}`
-          : wk.length > 1 ? `<h3 class="st-h3 rv">${esc(T("Ø calories per", "Ø Kalorien pro"))} ${esc(periodLen(p) > 122 ? T("month", "Monat") : T("week", "Woche"))}</h3><div class="st-chart rv" data-tiphost>${stBarsSVG(wk.map((x) => x.kcal), null, wk.map((x) => x.tick), { goal: g, color: "#71EBD0", labs: wk.map((x) => x.lab), vfmt: (v) => `${nf0.format(v)} kcal` })}</div>` : ""}`));
+        <div class="st-macros rv d3" aria-label="${esc(T("Macro split", "Makro-Verteilung"))}"><span style="--w:${(F.p * mf[0] / kc).toFixed(3)};background:#71C3EB"></span><span style="--w:${(F.f * mf[1] / kc).toFixed(3)};background:#EBAD71"></span><span style="--w:${(F.c * mf[2] / kc).toFixed(3)};background:#E7EB71"></span></div>
+        <div class="legend rv"><span><i style="border-color:#71C3EB;border-top-width:6px"></i>${esc(T("Protein", "Eiweiß"))} ${nf0.format(F.p * mf[0] / kc * 100)} %</span><span><i style="border-color:#EBAD71;border-top-width:6px"></i>${esc(T("Fat", "Fett"))} ${nf0.format(F.f * mf[1] / kc * 100)} %</span><span><i style="border-color:#E7EB71;border-top-width:6px"></i>${esc(T("Carbs", "KH"))} ${nf0.format(F.c * mf[2] / kc * 100)} %</span></div>
+        ${daily ? `<h3 class="st-h3 rv">${esc(HK ? T("Protein per day", "Eiweiß pro Tag") : T("Calories per day", "Kalorien pro Tag"))}</h3><div class="st-chart rv" data-tiphost>${stBarsSVG(daily.map(ev), null, tk, { goal: g, color: "#71EBD0", labs: daily.map((x) => dayTxt(x.d)), tip: (i) => { const x = daily[i], has = x.kcal || x.p; return [dayTxt(x.d), has ? (HK ? `${nf0.format(x.p)} g ${T("protein", "Eiweiß")}` : `${nf0.format(x.kcal)} kcal`) : T("nothing logged", "nichts erfasst"), has ? (HK ? `${T("F", "F")} ${nf0.format(x.f)} g · ${T("C", "KH")} ${nf0.format(x.c)} g` : `${T("Protein", "Eiweiß")} ${nf0.format(x.p)} g · ${T("F", "F")} ${nf0.format(x.f)} g · ${T("C", "KH")} ${nf0.format(x.c)} g`) : "", g ? `${T("Goal", "Ziel")}: ${nf0.format(g)} ${eu}` : ""]; }, aria: HK ? T("Protein per day", "Eiweiß pro Tag") : T("Calories per day", "Kalorien pro Tag") })}</div>${g ? `<div class="legend rv"><span><i style="border-color:#71EBD0;border-top-width:6px"></i>${HK ? esc(T("g protein", "g Eiweiß")) : "kcal"}</span><span><i style="border-color:var(--ink);border-top-style:dashed"></i>${esc(T("Goal", "Ziel"))} ${nf0.format(g)}</span></div>` : ""}`
+          : wk.length > 1 ? `<h3 class="st-h3 rv">${esc(HK ? T("Ø protein per", "Ø Eiweiß pro") : T("Ø calories per", "Ø Kalorien pro"))} ${esc(periodLen(p) > 122 ? T("month", "Monat") : T("week", "Woche"))}</h3><div class="st-chart rv" data-tiphost>${stBarsSVG(wk.map(ev), null, wk.map((x) => x.tick), { goal: g, color: "#71EBD0", labs: wk.map((x) => x.lab), vfmt: (v) => `${nf0.format(v)} ${eu}` })}</div>` : ""}`));
     }
     /* 7 · Body weight */
     if (a.body.n >= 2) {
@@ -2766,9 +2783,9 @@
     const g7 = Object.entries(Lo.avg28).sort((x, y) => y[1] - x[1]);
     if (g7.length) out.push(`<section class="sec repsec"><h2 class="sectitle">${esc(T("Sets per muscle group", "Sätze pro Muskelgruppe"))}</h2>${tbl([T("Muscle group", "Muskelgruppe"), T("Last 7 days", "Letzte 7 Tage"), T("Ø week (4 wks)", "Ø Woche (4 Wo.)")], g7.map(([g, v]) => [`<i class="dot" style="background:${GROUP_COLORS[g]}"></i>${esc(groupName(g))}`, nf0.format(Lo.grp7[g] || 0), `<b class="${v > 22 ? "neg" : v >= 10 ? "pos" : ""}">${nf1.format(v)}</b>`]))}</section>`);
     const bk = R.bk.filter((x) => !x.run);
-    if (bk.length > 1) out.push(`<section class="sec repsec"><h2 class="sectitle">${esc(periodLen(R.p) > 122 ? T("Per month", "Pro Monat") : T("Per week", "Pro Woche"))}</h2>${tbl([T("Period", "Zeitraum"), T("Time", "Zeit"), T("Sessions", "Einh."), "kcal", T("Protein", "Eiweiß"), "kg"], bk.slice().reverse().map((x) => [esc(x.lab), x.dur ? esc(repDur(x.dur)) : "–", x.n || "–", x.fdays ? nf0.format(x.kcal) : "–", x.fdays ? `${nf0.format(x.p)} g` : "–", x.w ? nf1.format(x.w) : "–"]))}</section>`);
-    const fd = foodDays(R).filter((x) => x.kcal > 0);
-    if (fd.length) out.push(`<section class="sec repsec"><h2 class="sectitle">${esc(T("Food per day", "Essen pro Tag"))}</h2>${tbl([T("Day", "Tag"), "kcal", T("P", "E"), T("F", "F"), T("C", "KH")], fd.slice().reverse().slice(0, 120).map((x) => [esc(dayTxt(x.d)), `<b>${nf0.format(x.kcal)}</b>`, `<span class="${x.pg && x.p >= x.pg ? "pos" : ""}">${nf0.format(x.p)}</span>`, nf0.format(x.f), nf0.format(x.c)]))}</section>`);
+    if (bk.length > 1) out.push(`<section class="sec repsec"><h2 class="sectitle">${esc(periodLen(R.p) > 122 ? T("Per month", "Pro Monat") : T("Per week", "Pro Woche"))}</h2>${hideK() ? tbl([T("Period", "Zeitraum"), T("Time", "Zeit"), T("Sessions", "Einh."), T("Protein", "Eiweiß"), "kg"], bk.slice().reverse().map((x) => [esc(x.lab), x.dur ? esc(repDur(x.dur)) : "–", x.n || "–", x.fdays ? `${nf0.format(x.p)} g` : "–", x.w ? nf1.format(x.w) : "–"])) : tbl([T("Period", "Zeitraum"), T("Time", "Zeit"), T("Sessions", "Einh."), "kcal", T("Protein", "Eiweiß"), "kg"], bk.slice().reverse().map((x) => [esc(x.lab), x.dur ? esc(repDur(x.dur)) : "–", x.n || "–", x.fdays ? nf0.format(x.kcal) : "–", x.fdays ? `${nf0.format(x.p)} g` : "–", x.w ? nf1.format(x.w) : "–"]))}</section>`);
+    const fd = foodDays(R).filter((x) => x.kcal > 0 || x.p > 0);
+    if (fd.length) out.push(`<section class="sec repsec"><h2 class="sectitle">${esc(T("Food per day", "Essen pro Tag"))}</h2>${tbl([T("Day", "Tag")].concat(hideK() ? [] : ["kcal"], [T("P", "E"), T("F", "F"), T("C", "KH")]), fd.slice().reverse().slice(0, 120).map((x) => [esc(dayTxt(x.d))].concat(hideK() ? [] : [`<b>${nf0.format(x.kcal)}</b>`], [`<span class="${x.pg && x.p >= x.pg ? "pos" : ""}">${nf0.format(x.p)}</span>`, nf0.format(x.f), nf0.format(x.c)])))}</section>`);
     return out.join("");
   }
   /* scenes reveal once when they come into view; numbers count up; backgrounds move a little slower than the page */
@@ -2806,7 +2823,7 @@
   let pdfLoading = null;
   function loadPdfLib() {
     if (window.PFTPDF) return Promise.resolve();
-    if (!pdfLoading) pdfLoading = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "pdf.js?v=e9322bcf"; sc.onload = () => res(); sc.onerror = () => { pdfLoading = null; rej(new Error("pdf.js")); }; document.head.appendChild(sc); });
+    if (!pdfLoading) pdfLoading = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "pdf.js?v=c9d8ecab"; sc.onload = () => res(); sc.onerror = () => { pdfLoading = null; rej(new Error("pdf.js")); }; document.head.appendChild(sc); });
     return pdfLoading;
   }
   function repPdfBytes(R, long, themeName) {
@@ -3031,7 +3048,7 @@
     if (long) sec(T("Overview", "Überblick"), 300);
     figures([[T("Training time", "Trainingszeit"), repDur(a.dur), a.dur, b.dur], [T("Sessions", "Einheiten"), String(a.n), a.n, b.n],
       a.vol || b.vol ? [T("Gym volume", "Gym-Volumen"), tons(a.vol), a.vol, b.vol] : [T("Running", "Laufen"), `${nf1.format(a.run.km)} km`, a.run.km, b.run.km],
-      a.food.full ? [T("Ø kcal a day", "Ø kcal pro Tag"), nf0.format(a.food.kcal), a.food.kcal, null] : [T("Records", "Rekorde"), String(a.prs.length), a.prs.length, b.prs.length]]);
+      a.food.full ? (hideK() ? [T("Ø protein a day", "Ø Eiweiß pro Tag"), `${nf0.format(a.food.p)} g`, a.food.p, null] : [T("Ø kcal a day", "Ø kcal pro Tag"), nf0.format(a.food.kcal), a.food.kcal, null]) : [T("Records", "Rekorde"), String(a.prs.length), a.prs.length, b.prs.length]]);
     h2(T("Summary", "Zusammenfassung"), 60);
     para(R.S.join(" "), dark ? { size: 9.8, lh: 14.6, color: Tm.soft, after: 12 } : { font: "sr", size: 10.8, lh: 15.8, color: Tm.ink, after: 12 });
     h2(T("Load & recovery", "Belastung & Erholung"), 110, R.running ? "" : T("as of the end of the period", "Stand Ende des Zeitraums"));
@@ -3054,13 +3071,14 @@
     /* nutrition */
     if (a.food.days) {
       if (long) sec(T("Nutrition & body", "Ernährung & Körper"), 220); else h2(T("Nutrition", "Ernährung"), 200);
-      const F = a.food, g = +db.settings.goals.kcal || 0;
-      figures([[T(`Ø calories (${F.full} days)`, `Ø Kalorien (${F.full} Tage)`), F.full ? `${nf0.format(F.kcal)} kcal` : "–", F.kcal, b.food.full ? b.food.kcal : null], [T("Ø protein", "Ø Eiweiß"), `${nf0.format(F.p)} g`, F.p, b.food.p], [T("Protein per kg", "Eiweiß pro kg"), R.wAvg ? `${nf1.format(F.p / R.wAvg)} g` : "–", 0, null], [T("Protein goal", "Eiweißziel"), F.pHas ? `${F.pGoal} / ${F.days}` : "–", 0, null]]);
+      const HK = hideK(), F = a.food, g = HK ? proteinGoal() || 0 : +db.settings.goals.kcal || 0, ev = (x) => (HK ? x.p : x.kcal);
+      figures([HK ? [T(`Days complete`, `Vollständige Tage`), String(F.full || 0), 0, null] : [T(`Ø calories (${F.full} days)`, `Ø Kalorien (${F.full} Tage)`), F.full ? `${nf0.format(F.kcal)} kcal` : "–", F.kcal, b.food.full ? b.food.kcal : null], [T("Ø protein", "Ø Eiweiß"), `${nf0.format(F.p)} g`, F.p, b.food.p], [T("Protein per kg", "Eiweiß pro kg"), R.wAvg ? `${nf1.format(F.p / R.wAvg)} g` : "–", 0, null], [T("Protein goal", "Eiweißziel"), F.pHas ? `${F.pGoal} / ${F.days}` : "–", 0, null]]);
       const days = fd.length <= 62 ? fd : null;
-      ensure(176); kick(M, y + 4, days ? T("Calories per day", "Kalorien pro Tag") : T(`Ø calories per ${per}`, `Ø Kalorien pro ${per}`), dark ? Tm.muted : Tm.gold); y += 10;
-      if (days) barChart(M, y, CW, 140, days.map((x) => x.kcal), null, days.map((x) => String(+x.d.slice(8))), { col: Tm.food, goal: g }); else barChart(M, y, CW, 140, bk.map((x) => x.kcal), null, bk.map((x) => x.tick), { col: Tm.food, goal: g });
-      y += 148; legend(M, y, [["kcal", Tm.food, "bar"]].concat(g ? [[`${T("Goal", "Ziel")} ${nf0.format(g)}`, Tm.ink, "dash"]] : [])); y += 18;
-      if (long) table([{ t: T("Day", "Tag"), w: CW - 4 * 80 }, { t: "kcal", w: 80, r: 1 }, { t: T("Protein", "Eiweiß"), w: 80, r: 1 }, { t: T("Fat", "Fett"), w: 80, r: 1 }, { t: T("Carbs", "KH"), w: 80, r: 1 }], fd.filter((x) => x.kcal > 0).map((x) => [{ t: dayTxt(x.d), color: Tm.soft }, { t: nf0.format(x.kcal), b: 1 }, { t: `${nf0.format(x.p)} g`, color: x.pg && x.p >= x.pg ? Tm.pos : Tm.ink }, `${nf0.format(x.f)} g`, `${nf0.format(x.c)} g`]), { rh: 14.5, fs: 7.6 });
+      ensure(176); kick(M, y + 4, HK ? (days ? T("Protein per day", "Eiweiß pro Tag") : T(`Ø protein per ${per}`, `Ø Eiweiß pro ${per}`)) : days ? T("Calories per day", "Kalorien pro Tag") : T(`Ø calories per ${per}`, `Ø Kalorien pro ${per}`), dark ? Tm.muted : Tm.gold); y += 10;
+      if (days) barChart(M, y, CW, 140, days.map(ev), null, days.map((x) => String(+x.d.slice(8))), { col: Tm.food, goal: g }); else barChart(M, y, CW, 140, bk.map(ev), null, bk.map((x) => x.tick), { col: Tm.food, goal: g });
+      y += 148; legend(M, y, [[HK ? T("g protein", "g Eiweiß") : "kcal", Tm.food, "bar"]].concat(g ? [[`${T("Goal", "Ziel")} ${nf0.format(g)}`, Tm.ink, "dash"]] : [])); y += 18;
+      if (long && HK) table([{ t: T("Day", "Tag"), w: CW - 3 * 80 }, { t: T("Protein", "Eiweiß"), w: 80, r: 1 }, { t: T("Fat", "Fett"), w: 80, r: 1 }, { t: T("Carbs", "KH"), w: 80, r: 1 }], fd.filter((x) => x.kcal > 0 || x.p > 0).map((x) => [{ t: dayTxt(x.d), color: Tm.soft }, { t: `${nf0.format(x.p)} g`, b: 1, color: x.pg && x.p >= x.pg ? Tm.pos : Tm.ink }, `${nf0.format(x.f)} g`, `${nf0.format(x.c)} g`]), { rh: 14.5, fs: 7.6 });
+      else if (long) table([{ t: T("Day", "Tag"), w: CW - 4 * 80 }, { t: "kcal", w: 80, r: 1 }, { t: T("Protein", "Eiweiß"), w: 80, r: 1 }, { t: T("Fat", "Fett"), w: 80, r: 1 }, { t: T("Carbs", "KH"), w: 80, r: 1 }], fd.filter((x) => x.kcal > 0).map((x) => [{ t: dayTxt(x.d), color: Tm.soft }, { t: nf0.format(x.kcal), b: 1 }, { t: `${nf0.format(x.p)} g`, color: x.pg && x.p >= x.pg ? Tm.pos : Tm.ink }, `${nf0.format(x.f)} g`, `${nf0.format(x.c)} g`]), { rh: 14.5, fs: 7.6 });
     }
     /* development */
     const ws = db.weights.filter((w) => w.date >= p.from && w.date <= R.end);
@@ -3070,7 +3088,7 @@
     if (trendCh || wCh || volCh) {
       if (long) sec(T("Development", "Entwicklung"), 220); else h2(T("Development", "Entwicklung"), 200);
       twoCharts(trendCh || volCh, wCh || (trendCh ? volCh : null));
-      if (long && bk.length > 1) table([{ t: T("Period", "Zeitraum"), w: CW - 5 * 70 }, { t: T("Time", "Zeit"), w: 70, r: 1 }, { t: T("Sessions", "Einheiten"), w: 70, r: 1 }, { t: T("Volume", "Volumen"), w: 70, r: 1 }, { t: "kcal", w: 70, r: 1 }, { t: "kg", w: 70, r: 1 }], bk.slice().reverse().map((x) => [x.lab, x.dur ? repDur(x.dur) : "–", String(x.n || "–"), x.vol ? tons(x.vol) : "–", x.fdays ? nf0.format(x.kcal) : "–", x.w ? nf1.format(x.w) : "–"]), { rh: 16 });
+      if (long && bk.length > 1) table([{ t: T("Period", "Zeitraum"), w: CW - 5 * 70 }, { t: T("Time", "Zeit"), w: 70, r: 1 }, { t: T("Sessions", "Einheiten"), w: 70, r: 1 }, { t: T("Volume", "Volumen"), w: 70, r: 1 }, { t: hideK() ? T("Protein", "Eiweiß") : "kcal", w: 70, r: 1 }, { t: "kg", w: 70, r: 1 }], bk.slice().reverse().map((x) => [x.lab, x.dur ? repDur(x.dur) : "–", String(x.n || "–"), x.vol ? tons(x.vol) : "–", x.fdays ? (hideK() ? `${nf0.format(x.p)} g` : nf0.format(x.kcal)) : "–", x.w ? nf1.format(x.w) : "–"]), { rh: 16 });
     }
     if (long) {
       sec(T("Notes & load", "Hinweise & Belastung"), 120);

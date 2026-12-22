@@ -1,4 +1,4 @@
-/* PFT 2.0.0 – Texts (EN/DE), sports and exercises, helpers, storage (IndexedDB) and the data model. */
+/* PFT 2.0.1 – Texts (EN/DE), sports and exercises, helpers, storage (IndexedDB) and the data model. */
 "use strict";
   const VERSION = window.PFT_VERSION || "1.2.0";
 
@@ -48,7 +48,7 @@
   const groupName = (g) => (LANG === "de" ? g : GROUP_EN[g] || g);
   const GROUP_COLORS = { "Brust": "#EBAD71", "Rücken": "#71C3EB", "Schultern": "#CB71EB", "Beine": "#71EBD0", "Po": "#EB719F", "Bizeps": "#E7EB71", "Trizeps": "#EB71E1", "Bauch": "#EB8471", "Ganzkörper": "#7181EB" };  /* 1.9: golden-angle family around indigo (S52 B92) – hues near Volt and the good/bad colours left out */
   const kindText = (k) => (k === "kg" ? T("Weight × reps", "Gewicht × Wdh.") : k === "bw" ? T("Bodyweight", "Körpergewicht") : T("Hold time", "Haltezeit"));
-  const kindShort = (k) => (k === "kg" ? T("kg × reps", "kg × Wdh.") : k === "bw" ? T("bodyweight", "Körpergewicht") : T("hold time", "Haltezeit"));
+  const kindShort = (k) => (k === "kg" ? T(`${uW()} × reps`, `${uW()} × Wdh.`) : k === "bw" ? T("bodyweight", "Körpergewicht") : T("hold time", "Haltezeit"));
   const kindHint = (k) => (k === "kg" ? T("Weight and reps per set – e.g. bench press.", "Gewicht und Wiederholungen pro Satz – z. B. Bankdrücken.")
     : k === "bw" ? T("Reps, optionally with added weight – e.g. pull-ups.", "Wiederholungen, optional mit Zusatzgewicht – z. B. Klimmzüge.")
       : T("Seconds per set – e.g. plank or handstand.", "Sekunden pro Satz – z. B. Plank oder Handstand."));
@@ -123,6 +123,9 @@
   const fold = (x) => String(x || "").toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/[̀-ͯ]/g, "");
   /* 2.0 · units: stored is always kg and km – only display and input change (More → App) */
   const LB = 2.20462262185, MI = 1.609344;
+  /* 2.0.1 · "Hide calories": every view shows protein instead of kcal */
+  const hideK = () => !!(db && db.settings && db.settings.hideKcal);
+  const enTxt = (t) => (hideK() ? `${nf0.format(t.p || 0)} g ${T("protein", "Eiweiß")}` : `${nf0.format(t.kcal || 0)} kcal`);
   const uW = () => (db && db.settings && db.settings.units && db.settings.units.w === "lb" ? "lb" : "kg");
   const uD = () => (db && db.settings && db.settings.units && db.settings.units.d === "mi" ? "mi" : "km");
   const toW = (v) => (uW() === "lb" ? v * LB : v), fromW = (v) => (uW() === "lb" ? v / LB : v);

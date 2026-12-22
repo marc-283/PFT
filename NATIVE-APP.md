@@ -1,6 +1,6 @@
 # PFT als echte iPhone-App (Xcode + Capacitor)
 
-Stand: Dezember 2026 · passt zu PFT 2.0.0
+Stand: Dezember 2026 · passt zu PFT 2.0.1
 
 ## Kurz: Geht das mit dem App Store – und für Freunde?
 
@@ -21,6 +21,7 @@ Stand: Dezember 2026 · passt zu PFT 2.0.0
 - **EU / Digital Services Act:** In App Store Connect musst du angeben, ob du „Händler“ (Trader) bist. Wer mit der App kein Geld verdient (kostenlos, keine In-App-Käufe), kreuzt in der Regel „kein Händler“ an – dann wird keine Adresse veröffentlicht. Das musst du selbst einschätzen; ich bin kein Anwalt.
 - **Gesundheit:** Die Belastungs-Einschätzung ist als „Orientierung, keine medizinische Beratung“ gekennzeichnet – so lassen.
 - **Name:** „PFT“ allein ist vielleicht vergeben. Store-Name z. B. „PFT – Fitness Tracker“; auf dem Home-Bildschirm darf trotzdem „PFT“ stehen.
+- **Bildrechte:** Fürs Startbild nur eigene Fotos oder frei lizenzierte (z. B. Pexels) nehmen; Marken-Schriftzüge (z. B. HYROX auf Hantelscheiben) nicht groß im Bild.
 - **Verschlüsselung:** PFT nutzt keine eigene Verschlüsselung → in `Info.plist` `ITSAppUsesNonExemptEncryption` = `NO`, dann fragt App Store Connect nicht bei jedem Upload.
 
 ### Deine Daten mitnehmen

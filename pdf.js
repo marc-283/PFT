@@ -1,4 +1,4 @@
-/* PFT 2.0.0 */
+/* PFT 2.0.1 */
 /* PFT – PDF writer (from PFM): Barlow and Source Serif embedded (only the fonts a page uses), vector shapes. Loaded only when you export a report. */
 (function () {
 "use strict";
