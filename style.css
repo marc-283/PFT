@@ -1,4 +1,4 @@
-/* PFT 1.8.0 – styles */
+/* PFT 1.8.1 – styles */
 @font-face { font-family: "Barlow"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/barlow-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Barlow"; font-style: normal; font-weight: 500; font-display: swap; src: url("fonts/barlow-latin-500-normal.woff2") format("woff2"); }
 @font-face { font-family: "Barlow"; font-style: normal; font-weight: 600; font-display: swap; src: url("fonts/barlow-latin-600-normal.woff2") format("woff2"); }
@@ -57,6 +57,11 @@ h1, h2 { margin: 0; text-wrap: balance; }
 .brand { display: flex; flex-direction: column; gap: 0; }
 .wordmark { font-family: var(--f-display); font-weight: 800; font-size: 34px; line-height: 0.95; letter-spacing: 0.02em; }
 .wordmark b { color: var(--accent); font-weight: 800; }
+/* 1.8.1 · claim "Push Further Today": the initials P·F·T stand out, F in yellow like in the logo */
+.claim i { font-style: normal; color: var(--ink); }
+.claim b { color: var(--accent); font-weight: inherit; }
+.splash-name.claim { color: rgba(255, 255, 255, 0.72); }
+.splash-name.claim i { color: #fff; }
 .sync { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); }
 .sync::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--pos); }
 .sync[data-mode="local"]::before { background: var(--neg); }

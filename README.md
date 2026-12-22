@@ -1,6 +1,12 @@
-# PFT – Personal Fitness Tracker · v1.8.0
+# PFT – Personal Fitness Tracker · v1.8.1
 
 Fitness-App im Look von PFM: fast schwarz, **Petrol** als Hauptfarbe, **Gelb** als Akzent, Barlow-Schrift, Startbildschirm, Wisch-Gesten und Haptik. Läuft komplett offline auf dem Handy, alle Daten bleiben auf dem Gerät.
+
+## Neu in 1.8.1
+
+**Hochladen:** geändert sind `index.html`, `style.css`, `views.js`, `sw.js` und `README.md` (dazu die Versionszeile in `data.js`, `foods.js`, `app.js` und `pdf.js`) – am einfachsten wieder den ganzen Ordnerinhalt hochladen. Icons, Manifest und alles andere sind unverändert, das Icon auf dem Home-Bildschirm muss diesmal nicht neu hinzugefügt werden.
+
+- **Neuer Claim: „Push Further Today“** – auf dem Startbildschirm und unter dem PFT-Logo auf „Heute“, statt „Personal Fitness Tracker“. Die Anfangsbuchstaben P · F · T sind hervorgehoben, das F gelb wie im Logo. Der Claim bleibt in beiden Sprachen englisch; der App-Name (Home-Bildschirm, Titel) bleibt „PFT – Personal Fitness Tracker“.
 
 ## Neu in 1.8.0
 

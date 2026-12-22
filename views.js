@@ -1,4 +1,4 @@
-/* PFT 1.8.0 – Charts and all screens. */
+/* PFT 1.8.1 – Charts and all screens. */
 "use strict";
   /* ================= Derived data (rebuilt when data changes) ================= */
   let memo = { ver: -1 };
@@ -1073,7 +1073,7 @@
     const third = sportOn("run") ? `<button class="acc" data-action="sport" data-arg="run"><span class="label">${esc(sportName("run"))}</span><b>${nf1.format(kmW)} km</b></button>` : `<button class="acc" data-action="nav" data-arg="history"><span class="label">${esc(T("Time", "Zeit"))}</span><b>${durTxt(minW)}</b></button>`;
     return `
       <header class="hubhead">
-        <div class="brand"><h1 class="wordmark">P<b>F</b>T</h1><span class="label">Personal Fitness Tracker</span></div>
+        <div class="brand"><h1 class="wordmark">P<b>F</b>T</h1><span class="label claim" aria-label="Push Further Today"><i>P</i>ush <b>F</b>urther <i>T</i>oday</span></div>
         <div class="hubright"><span class="sync" data-mode="${STANDALONE ? "device" : "local"}">${STANDALONE ? esc(T(`On this ${deviceName}`, `Auf diesem ${deviceName}`)) : esc(T("Browser only", "Nur im Browser"))}</span></div>
       </header>
       <div class="mainbtns">
@@ -2505,7 +2505,7 @@
   let pdfLoading = null;
   function loadPdfLib() {
     if (window.PFTPDF) return Promise.resolve();
-    if (!pdfLoading) pdfLoading = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "pdf.js?v=c59ba1b6"; sc.onload = () => res(); sc.onerror = () => { pdfLoading = null; rej(new Error("pdf.js")); }; document.head.appendChild(sc); });
+    if (!pdfLoading) pdfLoading = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "pdf.js?v=a44de785"; sc.onload = () => res(); sc.onerror = () => { pdfLoading = null; rej(new Error("pdf.js")); }; document.head.appendChild(sc); });
     return pdfLoading;
   }
   function repPdfBytes(R, long, themeName) {
