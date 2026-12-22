@@ -1,10 +1,10 @@
 # PFT als echte iPhone-App (Xcode + Capacitor)
 
-Stand: Dezember 2026 · passt zu PFT 1.8.0
+Stand: Dezember 2026 · passt zu PFT 2.0.0
 
 ## Kurz: Geht das mit dem App Store – und für Freunde?
 
-**Ja.** PFT bleibt dabei eine Web-App: Capacitor packt deine Dateien in eine echte iOS-App mit nativem Rahmen. Der Code bleibt derselbe, du musst nichts neu schreiben. 1.8.0 ist schon vorbereitet: Haptik über die Taptic Engine, Backup/CSV/PDF über das iOS-Teilen-Menü, kein „Nur im Browser“-Hinweis mehr.
+**Ja.** PFT bleibt dabei eine Web-App: Capacitor packt deine Dateien in eine echte iOS-App mit nativem Rahmen. Der Code bleibt derselbe, du musst nichts neu schreiben. Seit 1.8 ist PFT vorbereitet (1.9 ergänzt die Statusleiste für Hell/Dunkel): Haptik über die Taptic Engine, Backup/CSV/PDF über das iOS-Teilen-Menü, kein „Nur im Browser“-Hinweis mehr.
 
 | Weg | Kosten | Wer kann's nutzen | Haken |
 |---|---|---|---|
@@ -42,7 +42,7 @@ Lösch die Web-App erst, wenn in der echten App alles da ist.
 ```bash
 mkdir ~/pft-app && cd ~/pft-app
 npm init -y
-npm install @capacitor/core @capacitor/cli @capacitor/ios @capacitor/haptics @capacitor/filesystem @capacitor/share
+npm install @capacitor/core @capacitor/cli @capacitor/ios @capacitor/haptics @capacitor/filesystem @capacitor/share @capacitor/status-bar
 npx cap init PFT de.DEINNAME.pft --web-dir www
 ```
 
@@ -50,7 +50,7 @@ npx cap init PFT de.DEINNAME.pft --web-dir www
 
 ### 2 · PFT-Dateien hinein
 
-Ordner `www` anlegen und den **kompletten Inhalt** des PFT-Ordners hineinkopieren (`index.html`, alle `.js`, `style.css`, `manifest.webmanifest`, `icons/`, `fonts/`, `splash.jpg` …).
+Ordner `www` anlegen und den **kompletten Inhalt** des PFT-Ordners hineinkopieren (`index.html`, alle `.js` inkl. `pdf.js` und `import.js`, `style.css`, `manifest.webmanifest`, `icons/`, `fonts/`, `splash.jpg` …).
 
 `capacitor.config.json` so ergänzen:
 
@@ -59,8 +59,8 @@ Ordner `www` anlegen und den **kompletten Inhalt** des PFT-Ordners hineinkopiere
   "appId": "de.DEINNAME.pft",
   "appName": "PFT",
   "webDir": "www",
-  "backgroundColor": "#070A0A",
-  "ios": { "contentInset": "never", "backgroundColor": "#070A0A" }
+  "backgroundColor": "#07080A",
+  "ios": { "contentInset": "never", "backgroundColor": "#07080A" }
 }
 ```
 
@@ -78,7 +78,7 @@ npx cap open ios
 2. Reiter **Info** → mit „+“ hinzufügen:
    - **Privacy – Camera Usage Description**: „PFT nutzt die Kamera, um Barcodes von Lebensmitteln zu scannen.“
    - **App Uses Non-Exempt Encryption**: `NO`
-   - **Status bar style**: `Light Content` und **View controller-based status bar appearance**: `NO` (helle Statusleiste auf dunklem Grund)
+   - Statusleiste: nichts einstellen – PFT schaltet sie selbst um (dunkle Schrift im hellen Design, helle im dunklen), über das Plugin `@capacitor/status-bar`.
 3. **Assets → AppIcon**: `www/icons/icon-1024.png` hineinziehen (eine Größe reicht, Xcode macht den Rest).
 4. Unter **General → Minimum Deployments** iOS 16 oder neuer.
 
@@ -98,6 +98,18 @@ npx cap sync ios
 ```
 
 und in Xcode wieder **▶ Run** (bzw. für TestFlight neu archivieren). Wichtig: Die echte App aktualisiert sich **nicht** mehr automatisch über GitHub Pages – Updates kommen nur mit einem neuen Build.
+
+---
+
+## Später: Widget mit den Live-Balken
+
+Das App-Icon selbst kann iOS nicht live ändern (alternative Icons sind fest eingebaut, und iOS zeigt bei jedem Wechsel einen Hinweis). Der übliche Weg ist ein **Widget auf dem Home-Bildschirm** – das geht nur mit der echten App aus Xcode, nicht mit der Web-App:
+
+1. In Xcode: **File → New → Target → Widget Extension** (SwiftUI). Das Widget zeigt das PFT-Logo mit den zwei Balken: Volt = heute trainiert, Mint = kcal heute / Ziel – genau wie oben auf „Heute“.
+2. App und Widget teilen sich die Werte über eine **App Group** (Signing & Capabilities → + App Groups, z. B. `group.de.deinname.pft`).
+3. Eine kleine native Brücke schreibt nach jedem Speichern die zwei Werte (Training 0/½/1, Ernährung 0–1) in die gemeinsamen Einstellungen der App Group und ruft `WidgetCenter.shared.reloadAllTimelines()` auf. Die Werte berechnet PFT schon heute (`logoNow()` in `views.js`).
+
+Sag Bescheid, wenn die App in Xcode läuft – dann baue ich Widget und Brücke dazu.
 
 ---
 

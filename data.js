@@ -1,4 +1,4 @@
-/* PFT 1.8.1 – Texts (EN/DE), sports and exercises, helpers, storage (IndexedDB) and the data model. */
+/* PFT 2.0.0 – Texts (EN/DE), sports and exercises, helpers, storage (IndexedDB) and the data model. */
 "use strict";
   const VERSION = window.PFT_VERSION || "1.2.0";
 
@@ -46,19 +46,19 @@
   const GROUPS = ["Brust", "Rücken", "Schultern", "Beine", "Po", "Bizeps", "Trizeps", "Bauch", "Ganzkörper"];
   const GROUP_EN = { "Brust": "Chest", "Rücken": "Back", "Schultern": "Shoulders", "Beine": "Legs", "Po": "Glutes", "Bizeps": "Biceps", "Trizeps": "Triceps", "Bauch": "Core", "Ganzkörper": "Full body" };
   const groupName = (g) => (LANG === "de" ? g : GROUP_EN[g] || g);
-  const GROUP_COLORS = { "Brust": "#EB9871", "Rücken": "#71AFEB", "Schultern": "#7571EB", "Beine": "#71EBBC", "Po": "#EB71B4", "Bizeps": "#D2EB71", "Trizeps": "#EBC871", "Bauch": "#71D7EB", "Ganzkörper": "#DF71EB" };  /* 1.8: golden-angle family around petrol, same saturation and brightness */
+  const GROUP_COLORS = { "Brust": "#EBAD71", "Rücken": "#71C3EB", "Schultern": "#CB71EB", "Beine": "#71EBD0", "Po": "#EB719F", "Bizeps": "#E7EB71", "Trizeps": "#EB71E1", "Bauch": "#EB8471", "Ganzkörper": "#7181EB" };  /* 1.9: golden-angle family around indigo (S52 B92) – hues near Volt and the good/bad colours left out */
   const kindText = (k) => (k === "kg" ? T("Weight × reps", "Gewicht × Wdh.") : k === "bw" ? T("Bodyweight", "Körpergewicht") : T("Hold time", "Haltezeit"));
   const kindShort = (k) => (k === "kg" ? T("kg × reps", "kg × Wdh.") : k === "bw" ? T("bodyweight", "Körpergewicht") : T("hold time", "Haltezeit"));
   const kindHint = (k) => (k === "kg" ? T("Weight and reps per set – e.g. bench press.", "Gewicht und Wiederholungen pro Satz – z. B. Bankdrücken.")
     : k === "bw" ? T("Reps, optionally with added weight – e.g. pull-ups.", "Wiederholungen, optional mit Zusatzgewicht – z. B. Klimmzüge.")
       : T("Seconds per set – e.g. plank or handstand.", "Sekunden pro Satz – z. B. Plank oder Handstand."));
   const SPORTS = {
-    gym: { en: "Gym", de: "Gym", color: "#249CB2", ab: "Gy" },
-    cali: { en: "Calisthenics", de: "Calisthenics", color: "#71EBBC", ab: "Ca" },
-    run: { en: "Running", de: "Laufen", color: "#71AFEB", ab: "Ru", abDe: "La", types: ["Locker", "Tempo", "Intervalle", "Langer Lauf", "Wettkampf"] },
-    hyrox: { en: "Hyrox", de: "Hyrox", color: "#EB9871", ab: "Hy", types: ["Training", "Simulation", "Wettkampf"] },
-    fb: { en: "Football", de: "Fußball", color: "#90EB71", ab: "Fo", abDe: "Fu", types: ["Training", "Spiel"] },
-    other: { en: "Other", de: "Sonstiges", color: "#DF71EB", ab: "Ot", abDe: "So" }
+    gym: { en: "Gym", de: "Gym", color: "#4E64F2", ab: "Gy" },
+    cali: { en: "Calisthenics", de: "Calisthenics", color: "#71EBD0", ab: "Ca" },
+    run: { en: "Running", de: "Laufen", color: "#71C3EB", ab: "Ru", abDe: "La", types: ["Locker", "Tempo", "Intervalle", "Langer Lauf", "Wettkampf"] },
+    hyrox: { en: "Hyrox", de: "Hyrox", color: "#EBAD71", ab: "Hy", types: ["Training", "Simulation", "Wettkampf"] },
+    fb: { en: "Football", de: "Fußball", color: "#71EBA8", ab: "Fo", abDe: "Fu", types: ["Training", "Spiel"] },
+    other: { en: "Other", de: "Sonstiges", color: "#EB71E1", ab: "Ot", abDe: "So" }
   };
   const sportName = (k) => (SPORTS[k] ? SPORTS[k][LANG] : k);
   const sportAb = (k) => (LANG === "de" && SPORTS[k].abDe) || SPORTS[k].ab;
@@ -121,14 +121,34 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const newId = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const fold = (x) => String(x || "").toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/[̀-ͯ]/g, "");
-  const kg = (v) => `${nf.format(v)} kg`;
-  const tons = (v) => (v >= 1000 ? `${nf1.format(v / 1000)} t` : `${nf0.format(v)} kg`);
+  /* 2.0 · units: stored is always kg and km – only display and input change (More → App) */
+  const LB = 2.20462262185, MI = 1.609344;
+  const uW = () => (db && db.settings && db.settings.units && db.settings.units.w === "lb" ? "lb" : "kg");
+  const uD = () => (db && db.settings && db.settings.units && db.settings.units.d === "mi" ? "mi" : "km");
+  const toW = (v) => (uW() === "lb" ? v * LB : v), fromW = (v) => (uW() === "lb" ? v / LB : v);
+  const toD = (v) => (uD() === "mi" ? v / MI : v), fromD = (v) => (uD() === "mi" ? v * MI : v);
+  const dispW = (v) => (uW() === "lb" ? Math.round(+v * LB * 10) / 10 : +v);   // a stored kg value as you see and type it
+  const kg = (v) => (uW() === "lb" ? `${nf.format(Math.round(v * LB * 10) / 10)} lb` : `${nf.format(v)} kg`);
+  /* texts: "82,5 kg" / "5,2 km" / "5:29 /km" written anywhere are shown in your units – one place for all the texts */
+  function unitize(h) {
+    const w = uW() === "lb", d = uD() === "mi"; if (!w && !d || typeof h !== "string") return h;
+    const de = LANG === "de", parse = (t) => +(de ? t.replace(/[.\u202f\u00a0]/g, "").replace(",", ".") : t.replace(/[,\u202f\u00a0]/g, ""));
+    const out = (v, dig) => new Intl.NumberFormat(de ? "de-DE" : "en-US", { maximumFractionDigits: dig }).format(v);
+    if (d) h = h.replace(/(\d{1,2}):(\d{2})(\s|&nbsp;|\u00a0)?\/km\b/g, (m, a, b, sp) => `${clock((+a * 60 + +b) * MI)}${sp || ""}/mi`);
+    return h.replace(/(\d{1,3}(?:[.,\u202f\u00a0]\d{3})*(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(\s|&nbsp;|\u00a0)?(kg|km)(?![a-zA-Z/])/g, (m, n, sp, u) => {
+      const v = parse(n); if (!Number.isFinite(v)) return m;
+      if (u === "kg" && w) return `${out(v * LB, 1)}${sp || ""}lb`;
+      if (u === "km" && d) return `${out(v / MI, 2)}${sp || ""}mi`;
+      return m;
+    });
+  }
+  const tons = (v) => (uW() === "lb" ? (v * LB >= 1000 ? `${nf1.format((v * LB) / 1000)}k lb` : `${nf0.format(v * LB)} lb`) : v >= 1000 ? `${nf1.format(v / 1000)} t` : `${nf0.format(v)} kg`);
   const parseNum = (raw) => { const s = String(raw ?? "").trim().replace(/\s/g, "").replace(",", "."); if (!s) return null; const v = Number(s); return Number.isFinite(v) ? v : null; };
   const fmtIn = (v) => (v == null || v === "" ? "" : LANG === "de" ? String(v).replace(".", ",") : String(v));
   const clock = (sec) => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60; return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`; };
   const durTxt = (sec) => { const m = Math.round((sec || 0) / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}:${pad(m % 60)} h`; };
   const secTxt = (v) => (v >= 60 ? `${clock(v)} min` : `${nf0.format(v)} s`);
-  const paceTxt = (spk) => `${clock(spk)} /km`;
+  const paceTxt = (spk) => `${clock(spk)} /km`;   // converted to /mi by unitize()
   const isoDate = (iso) => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d); };
   const isoOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const todayISO = () => isoOf(new Date());
@@ -155,16 +175,18 @@
      Meal items of built-in foods are saved as id + grams only; values come from the food list when loading. */
   const KEY = "pft.data.v1", DRAFT_KEY = "pft.draft.v1", REST_KEY = "pft.rest.v1", BACKUP_KEY = "pft.backup", OPEN_KEY = "pft.open";
   const IDB_NAME = "pft", IDB_STORE = "kv", IDB_KEY = "data";
-  const blank = () => ({ sessions: [], templates: [], exercises: [], meals: [], mealTpls: [], foods: [], weights: [], settings: { rest: 90, sound: true, exOver: {}, goals: { kcal: 0, p: 0, pMode: "fixed", pPerKg: 1.8 }, hide: {}, exNotes: {}, rir: false, adjView: "adj", haptics: true } });
+  const blank = () => ({ sessions: [], templates: [], exercises: [], meals: [], mealTpls: [], foods: [], weights: [], settings: { rest: 90, sound: true, exOver: {}, goals: { kcal: 0, p: 0, pMode: "fixed", pPerKg: 1.8 }, hide: {}, exNotes: {}, rir: false, adjView: "adj", haptics: true, theme: "auto" } });
   let db = blank(), draft = null, rest = null, ver = 0;
   let idb = null, storeMode = "ls", saveChain = Promise.resolve(), saveFails = 0, lsCopy = false, idbRetryAt = 0, partial = false;
   const readJSON = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const validSession = (s) => !!s && typeof s.id === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.date || "") && !!SPORTS[s.sport] && (!isLift(s) || Array.isArray(s.ex));
   const validWeight = (w) => !!w && /^\d{4}-\d{2}-\d{2}$/.test(w.date || "") && +w.kg > 20 && +w.kg < 400;
   const cleanNotes = (o) => { const out = {}; if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) if (typeof v === "string" && v.trim()) out[k] = v.trim().slice(0, 200); return out; };
+  const cleanDays = (o) => { const out = {}; if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) if (v === true && /^\d{4}-\d{2}-\d{2}$/.test(k)) out[k] = true; return out; };
+  const cleanSteps = (o) => { const out = {}; if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) if ([0.5, 1, 1.25, 2, 2.5, 5].includes(+v)) out[k] = +v; return out; };
   function normDb(v) {
     const b = blank(), s = v && typeof v === "object" ? v : {}, st = s.settings && typeof s.settings === "object" ? s.settings : {};
-    const byDay = new Map(); for (const w of Array.isArray(s.weights) ? s.weights.filter(validWeight) : []) byDay.set(w.date, { date: w.date, kg: Math.round(+w.kg * 10) / 10, ...(w.time ? { time: w.time } : {}) });
+    const byDay = new Map(); for (const w of Array.isArray(s.weights) ? s.weights.filter(validWeight) : []) byDay.set(w.date, { date: w.date, kg: Math.round(+w.kg * 10) / 10, ...(w.time ? { time: w.time } : {}), ...(w.example ? { example: true } : {}) });
     return {
       sessions: Array.isArray(s.sessions) ? s.sessions.filter(validSession) : [],
       templates: Array.isArray(s.templates) ? s.templates.filter((t) => t && t.id && Array.isArray(t.items)) : [],
@@ -173,7 +195,16 @@
       mealTpls: Array.isArray(s.mealTpls) ? s.mealTpls.filter((t) => t && t.id && Array.isArray(t.items)).map((t) => ({ ...t, name: String(t.name || ""), items: t.items.filter(Boolean).map(migItem) })) : [],
       foods: Array.isArray(s.foods) ? s.foods.filter((f) => f && f.id && f.name) : [],
       weights: [...byDay.values()].sort((a, c) => a.date.localeCompare(c.date)),
-      settings: { ...b.settings, ...st, exOver: { ...(st.exOver || {}) }, goals: { ...b.settings.goals, ...(st.goals || {}) }, hide: { ...(st.hide || {}) }, exNotes: cleanNotes(st.exNotes), rir: st.rir === true, adjView: st.adjView === "real" ? "real" : "adj", haptics: st.haptics !== false }
+      settings: { ...b.settings, ...st, exOver: { ...(st.exOver || {}) }, goals: { ...b.settings.goals, ...(st.goals || {}) }, hide: { ...(st.hide || {}) }, exNotes: cleanNotes(st.exNotes), rir: st.rir === true, adjView: st.adjView === "real" ? "real" : "adj", haptics: st.haptics !== false, theme: ["light", "dark"].includes(st.theme) ? st.theme : "auto", exHidden: Array.isArray(st.exHidden) ? st.exHidden.filter((x) => typeof x === "string") : [], exStep: cleanSteps(st.exStep),
+        // 2.0
+        weekGoal: Number.isInteger(+st.weekGoal) && +st.weekGoal >= 1 && +st.weekGoal <= 7 ? +st.weekGoal : 3,
+        pauseWeeks: Array.isArray(st.pauseWeeks) ? st.pauseWeeks.filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)) : [],
+        focus: st.focus !== false, wake: st.wake !== false, hideKcal: st.hideKcal === true,
+        units: { w: st.units && st.units.w === "lb" ? "lb" : "kg", d: st.units && st.units.d === "mi" ? "mi" : "km" },
+        kGoal: { mode: st.kGoal && ["lose", "keep", "gain"].includes(st.kGoal.mode) ? st.kGoal.mode : null, pace: st.kGoal && +st.kGoal.pace > 0 && +st.kGoal.pace <= 1 ? +st.kGoal.pace : 0.5, asked: st.kGoal && /^\d{4}-\d{2}-\d{2}$/.test(st.kGoal.asked || "") ? st.kGoal.asked : "" },
+        dayDone: cleanDays(st.dayDone), onb: st.onb === true, noInstall: st.noInstall === true,
+        tplNext: st.tplNext && typeof st.tplNext.id === "string" ? { id: st.tplNext.id, at: String(st.tplNext.at || "") } : null,
+        lastImport: st.lastImport && Array.isArray(st.lastImport.ids) ? { at: String(st.lastImport.at || ""), app: String(st.lastImport.app || ""), ids: st.lastImport.ids.filter((x) => typeof x === "string"), ex: Array.isArray(st.lastImport.ex) ? st.lastImport.ex.filter((x) => typeof x === "string") : [] } : null }
     };
   }
   /* ---------- IndexedDB, wrapped in promises ---------- */
@@ -322,7 +353,9 @@
     }
     try { localStorage.setItem(KEY, JSON.stringify(snap)); storeMode = "ls"; lsCopy = true; saveFails = 0; } catch { saveFailed(); }
   }
+  let tabActive = true;   // 1.9.1 · false while PFT is open in another tab: this tab never writes
   function persist() {
+    if (!tabActive) return saveChain;
     ver++; buildEx(); buildFoodIndex();
     const snap = packDb(db);
     saveChain = saveChain.then(() => writeSnap(snap), () => writeSnap(snap));
@@ -330,10 +363,12 @@
   }
   const flushSave = () => saveChain;
   let draftTimer = 0;
-  function saveDraft() { clearTimeout(draftTimer); try { if (draft && !draft.editOf) localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); else if (!draft) localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ } }
-  const queueDraftSave = () => { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 400); };
+  function saveDraft() { clearTimeout(draftTimer); draftTimer = 0; if (!tabActive) return; try { if (draft && !draft.editOf) localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); else if (!draft) localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ } }
+  const queueDraftSave = () => { clearTimeout(draftTimer); draftTimer = setTimeout(() => { draftTimer = 0; saveDraft(); }, 400); };
   let tplTimer = 0;
-  const queuePersist = () => { clearTimeout(tplTimer); tplTimer = setTimeout(persist, 400); };
+  const queuePersist = () => { clearTimeout(tplTimer); tplTimer = setTimeout(() => { tplTimer = 0; persist(); }, 400); };
+  /* write everything that is still waiting (before another tab takes over) */
+  function flushPending() { if (draftTimer) saveDraft(); if (tplTimer) { clearTimeout(tplTimer); tplTimer = 0; persist(); } return saveChain; }
   /* 1.8 · inside the native iPhone app (Capacitor wrapper) – counts as installed, files go through the share sheet */
   const NATIVE = (() => { try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch { return false; } })();
   const STANDALONE = (() => { try { return NATIVE || matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; } catch { return false; } })();
@@ -364,8 +399,8 @@
   let EX = new Map();
   function buildEx() {
     EX = new Map();
-    const over = db.settings.exOver || {};
-    const add = (id, de, en, group, kind, extra) => { const o = over[id] || {}; EX.set(id, { id, de: o.name || de, en: o.name || en, group: GROUPS.includes(o.group) ? o.group : group, kind, base: true, ...extra }); };
+    const over = db.settings.exOver || {}, gone = new Set(db.settings.exHidden || []);   // 1.9: built-in exercises can be deleted (hidden; your history stays)
+    const add = (id, de, en, group, kind, extra) => { const o = over[id] || {}; EX.set(id, { id, de: o.name || de, en: o.name || en, group: GROUPS.includes(o.group) ? o.group : group, kind, base: true, hidden: gone.has(id), ...extra }); };
     for (const [k, de, en, group, kind] of BASE_EX) add("x:" + k, de, en, group, kind, CALI_BASIC.includes(k) ? { cali: "basic" } : {});
     for (const [k, de, en, group, kind, ct, lv] of CALI_EX) add("c:" + k, de, en, group, kind, { cali: ct, lv: lv || null });
     for (const e of db.exercises) EX.set(e.id, { id: e.id, de: e.name, en: e.name, group: GROUPS.includes(e.group) ? e.group : "Ganzkörper", kind: ["kg", "bw", "time"].includes(e.kind) ? e.kind : "kg", base: false, hidden: !!e.hidden, cali: e.cali || null, lv: null });
@@ -410,13 +445,15 @@
     vol: T("Volume per workout", "Volumen pro Training"), reps: T("Most reps in a set", "Meiste Wdh. in einem Satz"), total: T("Reps per workout", "Wiederholungen pro Training"), time: T("Longest hold", "Längste Haltezeit")
   }[m]);
   const yfmtFor = (m) => (m === "vol" ? (v) => (v >= 1000 ? `${nf1.format(v / 1000)} t` : nf0.format(v)) : m === "time" ? (v) => (v >= 60 ? clock(v) : `${nf0.format(v)} s`) : (v) => nf.format(v));
-  const setTxt = (s, kind) => (kind === "time" ? `${nf0.format(+s.t)} s` : kind === "bw" ? (+s.w ? `+${nf.format(+s.w)} kg × ${s.r}` : `${s.r} ${T("reps", "Wdh.")}`) : `${nf.format(+s.w || 0)} kg × ${s.r}`);
+  /* 2.0 · bodyweight: +10 kg added or −20 kg assistance (assisted pull-ups/dips) */
+  const addTxt = (w) => (w > 0 ? `+${nf.format(w)} kg` : w < 0 ? `−${nf.format(-w)} kg` : "");
+  const setTxt = (s, kind) => (kind === "time" ? `${nf0.format(+s.t)} s` : kind === "bw" ? (+s.w ? `${addTxt(+s.w)} × ${s.r}` : `${s.r} ${T("reps", "Wdh.")}`) : `${nf.format(+s.w || 0)} kg × ${s.r}`);
   function setsSummary(e, kind) {
     const w = (e.sets || []).filter((s) => !s.wu && !s.drop && (kind === "time" ? +s.t > 0 : +s.r > 0)), dr = (e.sets || []).filter((s) => s.drop && +s.r > 0);
     if (!w.length) return "–";
     if (dr.length && kind !== "time") return setsSummary({ sets: w }, kind) + ` + ${T("drop", "Drop")} ${dr.map((s) => `${nf.format(+s.w || 0)}×${s.r}`).join(", ")}`;
     if (kind === "time") return w.map((s) => nf0.format(+s.t)).join(", ") + " s";
     const ws = new Set(w.map((s) => +s.w || 0));
-    if (ws.size === 1) { const x = [...ws][0]; return (kind === "bw" ? (x ? `+${nf.format(x)} kg × ` : "") : `${nf.format(x)} kg × `) + w.map((s) => s.r).join(", ") + (kind === "bw" && !x ? ` ${T("reps", "Wdh.")}` : ""); }
-    return w.map((s) => (kind === "bw" ? (+s.w ? `+${nf.format(+s.w)}×${s.r}` : `${s.r}`) : `${nf.format(+s.w || 0)}×${s.r}`)).join(" · ");
+    if (ws.size === 1) { const x = [...ws][0]; return (kind === "bw" ? (x ? `${addTxt(x)} × ` : "") : `${nf.format(x)} kg × `) + w.map((s) => s.r).join(", ") + (kind === "bw" && !x ? ` ${T("reps", "Wdh.")}` : ""); }
+    return w.map((s) => (kind === "bw" ? (+s.w ? `${addTxt(+s.w)}×${s.r}` : `${s.r}`) : `${nf.format(+s.w || 0)}×${s.r}`)).join(" · ");
   }

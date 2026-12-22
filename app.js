@@ -1,4 +1,4 @@
-/* PFT 1.8.1 – Taps, sheets, gestures, timers, barcode scanner and app start. */
+/* PFT 2.0.0 – Taps, sheets, gestures, timers, barcode scanner and app start. */
 "use strict";
   const VIEWS = { hub: viewHub, train: viewTrain, prog: viewProg, body: viewBody, live: viewLive, session: viewSession, history: viewHistory, progress: viewProgress, exercise: viewExercise, workouts: viewTrain, tpl: viewTpl, sport: viewSport, settings: viewSettings, exlist: viewExlist, cali: viewCali, food: viewFood, meal: viewMeal, foods: viewFoods, mymeals: viewMyMeals, reports: viewReports, report: viewReport };
   const FAB = {
@@ -11,7 +11,7 @@
     const caret = focusId && document.activeElement.selectionStart != null ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
     const chipRow = root.querySelector(".chiprow"), keepScroll = chipRow ? chipRow.scrollLeft : 0;
     charts = []; cmpCharts = [];
-    root.innerHTML = (VIEWS[top.v] || viewHub)(top);
+    root.innerHTML = unitize((VIEWS[top.v] || viewHub)(top));
     root.classList.toggle("hub", top.v === "hub");
     root.classList.toggle("live-view", top.v === "live"); root.classList.remove("reorder");
     document.body.classList.toggle("hubmode", top.v === "hub");
@@ -37,6 +37,13 @@
     $("fab").hidden = !fabTxt || !!rest;
     if (fabTxt) $("fabText").textContent = fabTxt;
     if (top.v === "hub" && pendingStart) { pendingStart = false; openStart(); }
+    paintSplashBars(); renderTabs(); wakeSync(); updateNotice();
+  }
+  /* 2.0 · the food tab disappears when food is switched off */
+  function renderTabs() {
+    const f = document.querySelector('#tabbar [data-tab="food"]'); if (!f) return;
+    const off = !areaOn("food"); f.hidden = off; $("tabbar").classList.toggle("four", off);
+    if (off && state.tab === "food") { state.tab = "today"; state.stack = state.stacks.today; }
   }
   let resizeTimer;
   // the nutrition chart sits in a closed <details>: remember it, and draw it at its real width once opened
@@ -212,13 +219,13 @@
   }
 
   /* ================= Actions ================= */
-  function startWorkout(tplId, fromSessionId, sport) {
+  function startWorkout(tplId, fromSessionId, sport, short) {
     if (draft && !draft.editOf) { toast(T("A workout is already running", "Es läuft schon ein Training")); closeSheets(); openLive(); return; }
     const t = tplId && tplById(tplId), s = fromSessionId && sessionById(fromSessionId);
     const sp = sport || (t ? (t.items.length && t.items.every((it) => exOf(it.ex).cali) ? "cali" : "gym") : s ? s.sport : "gym");
     draft = { id: newId(), sport: sp, name: "", tpl: null, date: todayISO(), time: nowTime(), start: Date.now(), dur: "", note: "", ex: [] };
     const extra = (o) => ({ ...(o.lv != null ? { lv: o.lv } : {}), ...(o.rest != null ? { rest: o.rest } : {}), ...(o.ss ? { ss: o.ss } : {}) });
-    if (t) { draft.name = t.name; draft.tpl = t.id; draft.ex = t.items.map((it) => ({ id: it.ex, tr: it.reps || "", ...extra(it), sets: Array.from({ length: Math.max(1, it.sets || 3) }, () => blankSet()) })); }
+    if (t) { draft.name = t.name; draft.tpl = t.id; draft.ex = (short ? t.items.slice(0, 3) : t.items).map((it) => ({ id: it.ex, tr: it.reps || "", ...extra(it), sets: Array.from({ length: short ? 2 : Math.max(1, it.sets || 3) }, () => blankSet()) })); if (short) { draft.ex.forEach((e) => delete e.ss); draft.short = true; } }
     else if (s) { draft.name = s.name; draft.tpl = s.tpl || null; draft.ex = s.ex.map((e) => ({ id: e.id, tr: e.tr || "", ...extra(e), sets: e.sets.filter((q) => !q.drop).map((q) => blankSet(q.wu)) })); }
     saveDraft(); closeSheets(); home(); state.stack.push({ v: "live" }); state.enter = true; render(); window.scrollTo(0, 0);
     if (!draft.ex.length) setTimeout(() => openPick("draft"), 260);
@@ -228,7 +235,7 @@
     const s = sessionById(id); if (!s) return;
     draft = {
       id: s.id, editOf: s.id, sport: s.sport, name: s.name || "", tpl: s.tpl || null, date: s.date, time: s.time || "", start: 0, dur: String(Math.round((s.dur || 0) / 60)), note: s.note || "",
-      ex: s.ex.map((e) => ({ id: e.id, tr: e.tr || "", ...(e.lv != null ? { lv: e.lv } : {}), ...(e.rest != null ? { rest: e.rest } : {}), ...(e.ss ? { ss: e.ss } : {}), ...(Number.isFinite(e.t0) ? { t0: e.t0 } : {}), sets: e.sets.map((q) => ({ w: fmtIn(q.w), r: fmtIn(q.r), t: fmtIn(q.t), done: true, wu: !!q.wu, ...(q.drop ? { drop: true } : {}), ...(q.rir != null ? { rir: q.rir } : {}) })) }))
+      ex: s.ex.map((e) => ({ id: e.id, tr: e.tr || "", ...(e.lv != null ? { lv: e.lv } : {}), ...(e.rest != null ? { rest: e.rest } : {}), ...(e.ss ? { ss: e.ss } : {}), ...(Number.isFinite(e.t0) ? { t0: e.t0 } : {}), sets: e.sets.map((q) => ({ w: fmtIn(dispW(q.w)), r: fmtIn(q.r), t: fmtIn(q.t), done: true, wu: !!q.wu, ...(q.drop ? { drop: true } : {}), ...(q.rir != null ? { rir: q.rir } : {}) })) }))
     };
     draft.sig = draftSig(draft);
     go("live");
@@ -239,11 +246,18 @@
     if (kind === "time") { const t = parseNum(s.t); return t > 0 ? { t: Math.round(t), ...flags } : null; }
     if (Number.isInteger(s.rir) && s.rir >= 0 && s.rir <= 4) flags.rir = s.rir;
     const r = parseNum(s.r); if (!(r > 0)) return null;
-    const w = Math.max(0, parseNum(s.w) || 0);
-    return { w: Math.round(w * 100) / 100, r: Math.round(r), ...flags };
+    const w = fromW(kind === "bw" ? Math.max(-500, parseNum(s.w) || 0) : Math.max(0, parseNum(s.w) || 0));
+    return { w: Math.round(w * 1e4) / 1e4, r: Math.round(r), ...flags };
   }
-  function finishDraft() {
+  function finishDraft(force) {
     const d = draft; if (!d) return;
+    // 1.9.1 · sets still open → ask once; all done → save right away
+    const open = d.editOf ? 0 : d.ex.reduce((n, e) => n + e.sets.filter((q) => !q.done).length, 0), all = d.ex.reduce((n, e) => n + e.sets.length, 0);
+    if (open && !force) {
+      ask(T(`${pl(open, "set")} still open`, `Noch ${open} ${open === 1 ? "Satz" : "Sätze"} offen`), `<p>${esc(T(`${all - open} of ${all} sets are ticked off. Open sets with values you entered are saved too, empty ones are left out.`, `${all - open} von ${all} Sätzen sind abgehakt. Offene Sätze mit eingetragenen Werten werden mitgespeichert, leere fallen weg.`))}</p>`,
+        [{ label: T("Keep training", "Weiter trainieren"), cls: "primary" }, { label: T("Finish anyway", "Trotzdem beenden"), fn: () => finishDraft(true) }]);
+      return;
+    }
     const ex = [];
     for (const e of d.ex) { const x = exOf(e.id), sets = e.sets.map((s) => cleanSet(s, x.kind)).filter(Boolean); if (sets.length) ex.push({ id: e.id, sets, ...(e.tr ? { tr: e.tr } : {}), ...(hasLv(x) ? { lv: lvKey(x, e.lv) } : {}), ...(e.rest != null ? { rest: e.rest } : {}), ...(e.ss ? { ss: e.ss } : {}), ...(Number.isFinite(e.t0) ? { t0: e.t0 } : {}) }); }
     fixSS(ex);
@@ -254,6 +268,7 @@
     const s = { id: d.editOf || d.id, sport: d.sport || "gym", date: d.date || todayISO(), time: d.time || "", dur, name: (d.name || "").trim() || autoName(ex, d.sport), tpl: d.tpl || null, ex, note: (d.note || "").trim(), created: orig ? orig.created : new Date().toISOString(), ...(orig && orig.example ? { example: true } : {}) };
     db.sessions = db.sessions.filter((x) => x.id !== s.id).concat(s);
     const wasEdit = !!d.editOf;
+    if (!wasEdit && db.settings.tplNext) db.settings.tplNext = null;
     draft = null; saveDraft(); stopRest(); persist();
     if (wasEdit) { state.stack.pop(); toast(T("Changes saved", "Änderungen gespeichert")); render(); window.scrollTo(0, 0); }
     else { home(); state.stack.push({ v: "session", p: s.id, fresh: true }); state.enter = true; render(); window.scrollTo(0, 0); }
@@ -265,7 +280,10 @@
       if (s) { db.sessions = db.sessions.filter((x) => x !== s); persist(); toast(T("Workout deleted", "Training gelöscht"), { label: T("Undo", "Rückgängig"), fn: () => { db.sessions.push(s); persist(); render(); } }); }
       state.stack.pop(); state.stack.pop(); if (!state.stack.length) state.stack.push({ v: TAB_ROOT[state.tab] }); render(); return;
     }
-    draft = null; saveDraft(); stopRest(); home(); state.armed = null; render(); window.scrollTo(0, 0); toast(T("Workout discarded", "Training verworfen"));
+    // 1.9.1 · 10 seconds to take it back – all sets and the start time come back
+    const keep = JSON.parse(JSON.stringify(draft));
+    draft = null; saveDraft(); stopRest(); home(); state.armed = null; render(); window.scrollTo(0, 0);
+    toast(T("Workout discarded", "Training verworfen"), { label: T("Undo", "Rückgängig"), fn: () => { if (draft) { toast(T("Another workout is running", "Es läuft schon ein anderes Training")); return; } draft = keep; saveDraft(); go("live"); toast(T("Workout restored", "Training wiederhergestellt")); } }, 10000);
   }
   function newTemplate(items) {
     const t = { id: newId(), name: "", items: items || [] };
@@ -296,11 +314,18 @@
       case "p-mode": db.settings.goals.pMode = arg; if (arg === "auto" && !db.weights.length) toast(T("Log your weight first – Progress → Body", "Trag zuerst dein Gewicht ein – Fortschritt → Körper")); persist(); render(); break;
       case "p-perkg": db.settings.goals.pPerKg = +arg; persist(); render(); break;
       case "back": goBack(); break;
+      case "logo-info": toast(logoNow().lab); break;
+      case "theme": if (["auto", "light", "dark"].includes(arg) && arg !== (db.settings.theme || "auto")) { db.settings.theme = arg; persist(); applyTheme(); render(); toast(arg === "auto" ? T("Appearance: automatic", "Darstellung: automatisch") : arg === "light" ? T("Appearance: light", "Darstellung: hell") : T("Appearance: dark", "Darstellung: dunkel")); } break;
       case "lang": if (arg !== LANG) { setLang(arg); toast(arg === "de" ? "Sprache: Deutsch" : "Language: English"); } break;
       case "start": openStart(); break;
       case "start-cali": if (draft && !draft.editOf) openLive(); else startWorkout(null, null, "cali"); break;
       case "resume": openLive(); break;
       case "start-tpl": startWorkout(arg); break;
+      case "start-short": startWorkout(arg, null, null, true); break;
+      case "tpl-skip": { const L = activeTpls(), k = L.findIndex((t) => t.id === arg); if (L.length > 1 && k >= 0) { const nx = L[(k + 1) % L.length]; db.settings.tplNext = { id: nx.id, at: new Date().toISOString() }; persist(); render(); toast(T(`Up next: ${nx.name || "workout"}`, `Als Nächstes: ${nx.name || "Training"}`)); } break; }
+      case "week-pause": { const ws = weekStart(todayISO()), L = new Set(db.settings.pauseWeeks || []); if (L.has(ws)) L.delete(ws); else L.add(ws); db.settings.pauseWeeks = [...L].sort().slice(-60); persist(); render(); break; }
+      case "install-x": db.settings.noInstall = true; persist(); render(); break;
+      case "install-how": ask(T("Put PFT on your Home Screen", "Auf den Home-Bildschirm legen"), `<p><b>iPhone:</b> ${esc(T("In Safari tap Share (□↑), then “Add to Home Screen”.", "In Safari auf Teilen (□↑) tippen, dann „Zum Home-Bildschirm“."))}</p><p><b>Android:</b> ${esc(T("Open the browser menu (⋮) and tap “Install app”.", "Browser-Menü (⋮) öffnen und „App installieren“ tippen."))}</p><p class="warnline">${esc(T("Important on iPhone: the Home Screen app has its own storage. Save a backup here first (More → Your data) and load it in the app.", "Wichtig auf dem iPhone: Die Home-Bildschirm-App hat einen eigenen Speicher. Sichere hier zuerst ein Backup (Mehr → Deine Daten) und lade es in der App."))}</p>`, [{ label: T("Save backup now", "Jetzt Backup sichern"), cls: "primary", fn: exportJson }, { label: T("Don't show this again", "Nicht mehr zeigen"), fn: () => { db.settings.noInstall = true; persist(); render(); } }, { label: T("Close", "Schließen") }]); break;
       case "start-free": startWorkout(null, null, arg || "gym"); break;
       case "nav-workouts": closeSheets(); openIn("train"); break;
       case "session": go("session", arg); break;
@@ -308,6 +333,8 @@
       case "act-new": closeSheets(); openAct(null, arg); break;
       case "sport": go("sport", arg); break;
       case "ex": go("exercise", arg); break;
+      case "exlib-del": exRemove(arg, a.closest(".swipe")); break;
+      case "exlib-restore": exRestore(arg); break;
       case "ex-edit": openEx(arg); break;
       case "ex-lv": state.exLv[topP()] = +arg; render(); break;
       case "hist-filter": state.histFilter = arg; state.histN = 60; render(); break;
@@ -333,6 +360,14 @@
       case "finish": finishDraft(); break;
       case "discard": if (arm("discard")) discardDraft(); break;
       case "set-done": toggleDone(...ij()); break;
+      case "ex-open": { const k = +arg; state.liveOpen = k; render(); setTimeout(() => { const c = document.querySelector(`.excard[data-ex="${k}"]`); if (c) c.scrollIntoView({ block: "start" }); }, 30); break; }
+      case "set-step": {
+        const [si, sj, f, dir] = String(arg).split(":"), e = draft && draft.ex[+si], q = e && e.sets[+sj]; if (!q) break;
+        const x = exOf(e.id), ph = placeholders(e, x, lastFor(e.id, draft, e.lv))[+sj] || {};
+        const cur = parseNum(q[f] !== "" ? q[f] : ph[f]) || 0, st = f === "w" ? stepD(x) : f === "t" ? 5 : 1;
+        let v = Math.round((cur + (+dir) * st) * 1000) / 1000; if (!(f === "w" && x.kind === "bw")) v = Math.max(0, v);
+        q[f] = fmtIn(v); haptic("light"); queueDraftSave(); rerenderCard(+si); break; }
+      case "rest-big": { const el = $("restBig"); el.hidden = !el.hidden; if (!el.hidden) tickRest(); break; }
       case "set-wu": {   // normal → warm-up → drop set (kg exercises) → normal
         const [i, j] = ij(), e = draft && draft.ex[i], s = e && e.sets[j]; if (!s) break;
         const canDrop = exOf(e.id).kind === "kg" && j > 0;
@@ -469,7 +504,37 @@
       }
       /* data */
       case "export-json": exportJson(); break;
-      case "export-csv": exportCsv(); break;
+      case "kgoal-mode": { db.settings.kGoal = { ...(db.settings.kGoal || {}), mode: arg || null }; persist(); render(); break; }
+      case "kgoal-pace": { db.settings.kGoal = { ...(db.settings.kGoal || {}), pace: +arg }; persist(); render(); break; }
+      case "kgoal-take": { const v = +arg; if (v >= 1200 && v <= 5000) { db.settings.goals = { ...db.settings.goals, kcal: v }; db.settings.kGoal = { ...(db.settings.kGoal || {}), asked: todayISO() }; persist(); render(); toast(T(`Calorie goal: ${nf0.format(v)} kcal`, `Kalorienziel: ${nf0.format(v)} kcal`)); } break; }
+      case "kgoal-later": { db.settings.kGoal = { ...(db.settings.kGoal || {}), asked: todayISO() }; persist(); render(); break; }
+      case "day-done": { const dd = { ...(db.settings.dayDone || {}) }; if (dd[arg]) delete dd[arg]; else dd[arg] = true; db.settings.dayDone = dd; persist(); render(); haptic("light"); break; }
+      case "yday-copy": {
+        const d = foodDay(), L = db.meals.filter((m) => m.date === addDays(d, -1) && (arg === "all" || m.type === arg)); if (!L.length) break;
+        const add = L.map((m) => { const c = { ...m, id: newId() + Math.random().toString(36).slice(2, 6), date: d, items: m.items.map((it) => calcItem({ ...it })) }; delete c.example; delete c.tpl; return c; });
+        db.meals = db.meals.concat(add); persist(); render();
+        toast(T(`${pl(add.length, "meal")} taken over – tap one to change amounts`, `${pl(add.length, "meal")} übernommen – antippen, um Mengen zu ändern`), { label: T("Undo", "Rückgängig"), fn: () => { const ids = new Set(add.map((m) => m.id)); db.meals = db.meals.filter((m) => !ids.has(m.id)); persist(); render(); } });
+        break; }
+      case "meal-quickkcal": {
+        const nm = ($("qkName").value || "").trim().slice(0, 60), kc = parseNum($("qkKcal").value), pr = parseNum($("qkP").value) || 0;
+        if (!(kc > 0) || kc > 10000 || pr < 0 || pr > 500) { toast(T("Enter the calories (and protein if you know it)", "Kalorien eintragen (und Eiweiß, falls bekannt)")); break; }
+        // a portion with fixed values: 1 portion = 100 "g", so amounts and the portion factor still work
+        mealDraft.items.push(calcItem({ id: "quick", n: nm || T("Eaten out", "Auswärts gegessen"), qty: 1, unit: "portion", w: 100, g: 100, b: [kc, pr, 0, 0], q0: 1 / (mealDraft.fx || 1), src: "own" }));
+        $("qkName").value = ""; $("qkKcal").value = ""; $("qkP").value = ""; refreshMeal(); render(); toast(T("Added", "Hinzugefügt")); break; }
+      case "xm-step": { const c = state.xm, id = c && xmId(c); if (!id) break; const x = exOf(id), cur = stepOf(x), nx = STEPS[(STEPS.indexOf(cur) + 1) % STEPS.length];
+        db.settings.exStep = { ...(db.settings.exStep || {}), [id]: nx }; persist(); render();
+        const t1 = a.querySelector(".t1"); if (t1) t1.textContent = T(`Weight step: ${kg(nx)}`, `Gewichtsschritt: ${kg(nx)}`); break; }
+      case "undo-import": undoReplace(); break;
+      case "export-csv": exportCsv(arg || "train"); break;
+      case "more-sub": go("settings", arg); break;
+      case "week-goal": { const n = +arg; if (n >= 1 && n <= 7) { db.settings.weekGoal = n; persist(); render(); haptic("light"); } break; }
+      case "unit-w": case "unit-d": {
+        if (draft && !draft.editOf) { toast(T("Finish the running workout first", "Beende zuerst das laufende Training")); break; }
+        const u = { ...(db.settings.units || { w: "kg", d: "km" }) }; if (act === "unit-w" && ["kg", "lb"].includes(arg)) u.w = arg; if (act === "unit-d" && ["km", "mi"].includes(arg)) u.d = arg;
+        db.settings.units = u; persist(); ver++; render(); break; }
+      case "onb-open": openOnboarding(true); break;
+      case "wipe": askWipe(); break;
+      case "import-undo": importUndo(); break;
       case "examples": loadExamples(); break;
       case "clear-examples": if (arm("clear-ex")) clearExamples(); break;
       /* full screen chart */
@@ -485,19 +550,19 @@
   $("leaveSave").addEventListener("click", () => { const top = state.stack[state.stack.length - 1]; closeSheets(); if (top.v === "meal") saveMeal(); else finishDraft(); });
   $("leaveDiscard").addEventListener("click", () => { closeSheets(); goBack(true); });
   /* body weight */
-  document.querySelectorAll("[data-wstep]").forEach((b) => b.addEventListener("click", () => { const el = $("wKg"), v = parseNum(el.value) || (lastWeight() ? lastWeight().kg : 75); el.value = fmtIn(Math.round((v + +b.dataset.wstep) * 10) / 10); }));
+  document.querySelectorAll("[data-wstep]").forEach((b) => b.addEventListener("click", () => { const el = $("wKg"), v = parseNum(el.value) || (lastWeight() ? dispW(lastWeight().kg) : dispW(75)); el.value = fmtIn(Math.round((v + +b.dataset.wstep) * 10) / 10); }));
   $("noteForm").addEventListener("submit", (ev) => { ev.preventDefault(); saveNote($("noteText").value); });
   $("noteDel").addEventListener("click", () => saveNote(""));
   $("plateKg").addEventListener("input", drawPlates);
   $("plateForm").addEventListener("click", (ev) => {
     const st = ev.target.closest("[data-pstep]"), br = ev.target.closest("[data-bar]");
     if (st) { const v = Math.max(0, (parseNum($("plateKg").value) || 0) + +st.dataset.pstep); $("plateKg").value = fmtIn(v); drawPlates(); }
-    if (br) { document.querySelectorAll("#plateBar [data-bar]").forEach((b) => b.setAttribute("aria-pressed", String(b === br))); db.settings.bar = +br.dataset.bar; persist(); drawPlates(); }
+    if (br) { document.querySelectorAll("#plateBar [data-bar]").forEach((b) => b.setAttribute("aria-pressed", String(b === br))); if (uW() === "lb") db.settings.barLb = +br.dataset.bar; else db.settings.bar = +br.dataset.bar; persist(); drawPlates(); }
   });
   $("wForm").addEventListener("submit", (ev) => {
     ev.preventDefault();
-    const v = parseNum($("wKg").value), d = $("wDate").value || todayISO();
-    if (!(v > 20 && v < 400)) { $("wErr").textContent = T("Enter your weight in kg, e.g. 82.4", "Gewicht in kg eintragen, z. B. 82,4"); return; }
+    const v = fromW(parseNum($("wKg").value) || 0), d = $("wDate").value || todayISO();
+    if (!(v > 20 && v < 400)) { $("wErr").textContent = T(`Enter your weight in ${uW()}, e.g. ${uW() === "lb" ? "181.6" : "82.4"}`, `Gewicht in ${uW()} eintragen, z. B. ${uW() === "lb" ? "181,6" : "82,4"}`); return; }
     if (d > todayISO()) { $("wErr").textContent = T("That date is in the future.", "Das Datum liegt in der Zukunft."); return; }
     if (wEditing && wEditing !== d) db.weights = db.weights.filter((w) => w.date !== wEditing);
     const prev = curWeight(); saveWeight(d, v); closeSheets(); render();
@@ -531,7 +596,7 @@
     if (!s.wu && e.t0 == null && !draft.editOf && draft.start) e.t0 = Math.max(0, Math.round((Date.now() - draft.start) / 1000));   // real order of the exercises
     if (!s.wu) {
       const { t, b } = bestBefore(e.id, x.kind, draft, e.lv);
-      const v = t === "e1rm" ? e1rmOf(parseNum(s.w) || 0, parseNum(s.r) || 0) : t === "reps" ? parseNum(s.r) || 0 : parseNum(s.t) || 0;
+      const v = t === "e1rm" ? e1rmOf(fromW(parseNum(s.w) || 0), parseNum(s.r) || 0) : t === "reps" ? parseNum(s.r) || 0 : parseNum(s.t) || 0;
       if (!s.drop && b > 0 && v > Math.max(b, e.prBest || 0) + 1e-9) { e.prBest = v; haptic("success"); toast(`${T("New record", "Neuer Rekord")}: ${exName(x)} – ${t === "e1rm" ? `e1RM ${kg(Math.round(v * 2) / 2)}` : t === "reps" ? pl(v, "rep") : secTxt(v)}`); }
       const ss = ssInfo(draft.ex, i);
       if (ss && !ss.last) {   // superset: straight on to the next exercise, the rest comes after the last one
@@ -542,7 +607,17 @@
       } else startRest(restFor(e));
     }
     try { navigator.vibrate && navigator.vibrate(12); } catch { /* ignore */ }
-    saveDraft(); rerenderCard(i);
+    saveDraft();
+    // 2.0 · focus view: the open exercise (or superset) is done → the next one opens
+    if (focusOn() && draft.ex.length > 1) {
+      const grp = draft.ex.map((q, k) => k).filter((k) => k === i || (e.ss && draft.ex[k].ss === e.ss));
+      if (grp.every((k) => draft.ex[k].sets.every((q) => q.done))) {
+        state.liveOpen = null; render();
+        const nx = liveOpenIdx(draft); if (nx >= 0) setTimeout(() => { const c = document.querySelector(`.excard[data-ex="${nx}"]`); if (c) c.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }, 80);
+        return;
+      }
+    }
+    rerenderCard(i);
   }
   function focusSet(i, j, f) { setTimeout(() => { const el = $(`s-${i}-${j}-${f}`); if (el) el.focus(); }, 30); }
 
@@ -550,7 +625,7 @@
     const t = ev.target;
     if (t.classList.contains("sin") && draft) {
       const e = draft.ex[+t.dataset.i], s = e && e.sets[+t.dataset.j];
-      if (s) { s[t.dataset.f] = t.value.replace(/[^\d.,]/g, ""); if (s[t.dataset.f] !== t.value) t.value = s[t.dataset.f]; queueDraftSave(); if (s.done) updateLiveMeta(); }
+      if (s) { const neg = t.dataset.f === "w" && exOf(e.id).kind === "bw"; s[t.dataset.f] = neg ? t.value.replace(/[^\d.,-]/g, "").replace(/(?!^)-/g, "") : t.value.replace(/[^\d.,]/g, ""); if (s[t.dataset.f] !== t.value) t.value = s[t.dataset.f]; queueDraftSave(); if (s.done) updateLiveMeta(); }
       return;
     }
     if (draft && t.id === "liveName") { draft.name = t.value; queueDraftSave(); return; }
@@ -581,9 +656,13 @@
     if (t.id === "openModeSel") { try { localStorage.setItem(OPEN_KEY, t.value); } catch { /* ignore */ } toast(T("Saved", "Gespeichert")); return; }
     if (t.id === "restSel") { db.settings.rest = +t.value; persist(); toast(+t.value ? `${T("Rest", "Pause")}: ${clock(+t.value)} min` : T("Rest timer off", "Pausen-Timer aus")); return; }
     if (t.id === "soundChk") { db.settings.sound = t.checked; persist(); if (t.checked) { unlockAudio(); beep(); } return; }
+    if (t.id === "hideKcalChk") { db.settings.hideKcal = t.checked; persist(); render(); return; }
+    if (t.id === "focusChk") { db.settings.focus = t.checked; state.liveOpen = null; persist(); return; }
+    if (t.id === "wakeChk") { db.settings.wake = t.checked; persist(); wakeSync(); return; }
+    if (t.id === "importOther") { importOther(t); return; }
     if (t.id === "hapChk") { db.settings.haptics = t.checked; persist(); if (t.checked) haptic("medium"); return; }
     if (t.id === "rirChk") { db.settings.rir = t.checked; persist(); toast(t.checked ? T("RIR on – a small field per set", "RIR an – ein kleines Feld pro Satz") : T("RIR off", "RIR aus")); return; }
-    if (t.classList.contains("sportchk")) { db.settings.hide = { ...db.settings.hide, [t.dataset.sp]: !t.checked }; persist(); toast(t.checked ? T(`${sportName(t.dataset.sp)} shown`, `${sportName(t.dataset.sp)} eingeblendet`) : T(`${sportName(t.dataset.sp)} hidden`, `${sportName(t.dataset.sp)} ausgeblendet`)); return; }
+    if (t.classList.contains("sportchk")) { db.settings.hide = { ...db.settings.hide, [t.dataset.sp]: !t.checked }; persist(); renderTabs(); toast(t.checked ? T(`${areaName(t.dataset.sp)} shown`, `${areaName(t.dataset.sp)} eingeblendet`) : T(`${areaName(t.dataset.sp)} hidden`, `${sportName(t.dataset.sp)} ausgeblendet`)); return; }
     if (t.id === "goalPkg") { const v = parseNum(t.value); if (v > 0.5 && v < 4) { db.settings.goals.pPerKg = Math.round(v * 10) / 10; persist(); render(); toast(T("Goal saved", "Ziel gespeichert")); } return; }
     if (t.id === "goalKcal" || t.id === "goalP") { const v = Math.max(0, Math.round(parseNum(t.value) || 0)); db.settings.goals[t.id === "goalKcal" ? "kcal" : "p"] = v; persist(); toast(T("Goal saved", "Ziel gespeichert")); return; }
     if (draft && t.id === "liveDate") { draft.date = t.value || todayISO(); saveDraft(); render(); return; }
@@ -684,9 +763,9 @@
   document.addEventListener("contextmenu", (ev) => { if (ev.target.closest && ev.target.closest(".live-view .exhead")) ev.preventDefault(); });
 
   /* ================= Sheets ================= */
-  const SHEETS = ["startSheet", "pickSheet", "exSheet", "xmSheet", "actSheet", "foodSheet", "fpickSheet", "leaveSheet", "wSheet", "restSheet", "noteSheet", "plateSheet"];
+  const SHEETS = ["startSheet", "pickSheet", "exSheet", "xmSheet", "actSheet", "foodSheet", "fpickSheet", "leaveSheet", "wSheet", "restSheet", "noteSheet", "plateSheet", "askSheet"];
   let sheetTok = 0;
-  function showSheet(id) { sheetTok++; $("backdrop").hidden = false; $(id).hidden = false; $(id).scrollTop = 0; }
+  function showSheet(id) { sheetTok++; const b = $("backdrop"), el = $(id); b.style.opacity = ""; b.style.transition = ""; b.hidden = false; SHEETS.forEach((k) => { if (k !== id) $(k).hidden = true; }); el.style.transform = ""; el.style.transition = ""; el.style.animation = ""; el.hidden = false; el.scrollTop = 0; }
   function sheetOpen() { return SHEETS.map((id) => $(id)).find((el) => el && !el.hidden) || null; }
   function dismissSheet(sh, fromY) {
     const b = $("backdrop"), H = sh.offsetHeight || window.innerHeight;
@@ -703,6 +782,14 @@
     SHEETS.forEach((id) => { const el = $(id); el.style.transform = ""; el.style.transition = ""; el.style.animation = ""; el.classList.remove("dragging"); el.hidden = true; });
     $("backdrop").style.opacity = ""; $("backdrop").style.transition = ""; $("backdrop").hidden = true;
     state.pick = null; state.xm = null; actEditing = null; exEditing = null; foodEditing = null; foodOff = null; fpick = null;
+  }
+
+  /* 1.9.1 · a small question sheet: title, body, buttons [{ label, cls, fn }] */
+  function ask(title, html, buttons) {
+    $("askTitle").textContent = title; $("askBody").innerHTML = unitize(html);
+    const box = $("askBtns"); box.textContent = "";
+    for (const bt of buttons) { const el = document.createElement("button"); el.type = "button"; el.className = "btn" + (bt.cls ? " " + bt.cls : ""); el.textContent = bt.label; el.addEventListener("click", () => { const f = bt.fn; closeSheetsAnimated(); if (f) f(); }); box.appendChild(el); }
+    showSheet("askSheet");
   }
 
   /* ---------- Note per exercise (db.settings.exNotes[id]) ---------- */
@@ -725,9 +812,11 @@
   }
 
   /* ---------- Plate calculator: plates per side for a target weight ---------- */
-  const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
-  const PLATE_COL = { 25: "#E5484D", 20: "#3E7BFA", 15: "#F2D830", 10: "#30D97F", 5: "#F4F4F5", 2.5: "#71717A", 1.25: "#A1A1AA" };
+  const PLATES_KG = [25, 20, 15, 10, 5, 2.5, 1.25], PLATES_LB = [45, 35, 25, 10, 5, 2.5];
+  let PLATES = PLATES_KG;
+  const PLATE_COL = { 45: "#3E7BFA", 35: "#F2D830", 25: "#E5484D", 20: "#3E7BFA", 15: "#F2D830", 10: "#30D97F", 5: "#F4F4F5", 2.5: "#71717A", 1.25: "#A1A1AA" };   /* real plate colours (IWF) */
   function platesFor(target, bar) {
+    PLATES = uW() === "lb" ? PLATES_LB : PLATES_KG;
     let side = (target - bar) / 2; const out = [];
     if (!(side > 0)) return { out, rest: side < 0 ? side : 0 };
     for (const p of PLATES) { while (side >= p - 1e-9) { out.push(p); side -= p; } }
@@ -743,7 +832,9 @@
     return parseNum(e.sets[j].w !== "" ? e.sets[j].w : (ph[j] && ph[j].w) || "") || 0;
   }
   function openPlates(w) {
-    const bar = [20, 15, 10, 0].includes(+db.settings.bar) ? +db.settings.bar : 20;
+    const lb = uW() === "lb", bars = lb ? [45, 35, 15, 0] : [20, 15, 10, 0];
+    document.querySelectorAll("#plateBar [data-bar]").forEach((b, k) => { b.dataset.bar = bars[k]; b.textContent = bars[k] ? `${bars[k]} ${uW()}` : T("No bar", "Ohne"); });
+    const bar = bars.includes(+(lb ? db.settings.barLb : db.settings.bar)) ? +(lb ? db.settings.barLb : db.settings.bar) : bars[0];
     $("plateKg").value = w ? fmtIn(w) : "";
     document.querySelectorAll("#plateBar [data-bar]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.bar === bar)));
     drawPlates(); showSheet("plateSheet");
@@ -752,14 +843,14 @@
     const target = parseNum($("plateKg").value) || 0, btn = document.querySelector("#plateBar [aria-pressed=true]"), bar = btn ? +btn.dataset.bar : 20;
     const out = $("plateOut");
     if (!target) { out.innerHTML = `<p class="hint">${esc(T("Enter the weight you want on the bar.", "Gib das Gewicht ein, das auf die Stange soll."))}</p>`; return; }
-    if (target < bar) { out.innerHTML = `<p class="hint">${esc(T(`Less than the bar (${bar} kg).`, `Weniger als die Stange (${bar} kg).`))}</p>`; return; }
+    if (target < bar) { out.innerHTML = `<p class="hint">${esc(T(`Less than the bar (${bar} ${uW()}).`, `Weniger als die Stange (${bar} ${uW()}).`))}</p>`; return; }
     const { out: ps, rest } = platesFor(target, bar);
     const cnt = []; for (const p of ps) { const l = cnt[cnt.length - 1]; if (l && l.p === p) l.n++; else cnt.push({ p, n: 1 }); }
     const made = bar + 2 * ps.reduce((a, p) => a + p, 0);
-    const vis = ps.map((p) => `<i class="pl" style="--h:${Math.round(34 + (p / 25) * 58)}px;--c:${PLATE_COL[p]}" title="${nf.format(p)} kg"></i>`).join("");
+    const vis = ps.map((p) => `<i class="pl" style="--h:${Math.round(34 + (p / (uW() === "lb" ? 45 : 25)) * 58)}px;--c:${PLATE_COL[p]}" title="${nf.format(p)} ${uW()}"></i>`).join("");
     out.innerHTML = `<div class="barviz" aria-hidden="true"><span class="sleeve"></span>${vis}<span class="collar"></span></div>
       <p class="pside"><span class="label">${esc(T("Each side", "Pro Seite"))}</span><b>${cnt.length ? cnt.map((x) => `${x.n} × ${esc(nf.format(x.p))}`).join("  ·  ") : esc(T("no plates", "keine Scheiben"))}</b></p>
-      ${rest > 0 ? `<p class="hint">${esc(T(`${nf.format(rest)} kg per side can't be made with these plates – closest: ${nf.format(made)} kg.`, `${nf.format(rest)} kg pro Seite gehen mit diesen Scheiben nicht – am nächsten: ${nf.format(made)} kg.`))}</p>` : `<p class="hint">${esc(T(`${nf.format(bar)} kg bar + ${nf.format((made - bar) / 2)} kg per side = ${nf.format(made)} kg`, `${nf.format(bar)} kg Stange + ${nf.format((made - bar) / 2)} kg pro Seite = ${nf.format(made)} kg`))}</p>`}`;
+      ${rest > 0 ? `<p class="hint">${esc(T(`${nf.format(rest)} ${uW()} per side can't be made with these plates – closest: ${nf.format(made)} ${uW()}.`, `${nf.format(rest)} ${uW()} pro Seite gehen mit diesen Scheiben nicht – am nächsten: ${nf.format(made)} ${uW()}.`))}</p>` : `<p class="hint">${esc(T(`${nf.format(bar)} kg bar + ${nf.format((made - bar) / 2)} ${uW()} per side = ${nf.format(made)} ${uW()}`, `${nf.format(bar)} kg Stange + ${nf.format((made - bar) / 2)} ${uW()} pro Seite = ${nf.format(made)} ${uW()}`))}</p>`}`;
   }
 
   /* ---------- Start chooser ---------- */
@@ -767,8 +858,7 @@
     if (draft && !draft.editOf) { openLive(); return; }
     const D = derived();
     const lastUse = (t) => { const s = D.desc.find((q) => q.tpl === t.id); return s ? s.date : ""; };
-    const tpls = db.templates.filter((t) => t.items.length).slice().sort((a, b) => lastUse(a).localeCompare(lastUse(b)));
-    const next = tpls[0];
+    const tpls = activeTpls(), next = nextTemplate();   // 2.0: your order, the plan up next marked
     $("startList").innerHTML = tpls.map((t) => {
       const lu = lastUse(t);
       return `<button type="button" class="choice${t === next && tpls.length > 1 ? " pri" : ""}" data-action="start-tpl" data-arg="${esc(t.id)}"><b>${esc(t.name || T("Untitled", "Ohne Namen"))}</b><span>${t === next && tpls.length > 1 ? `${esc(T("Up next", "Als Nächstes dran"))} · ` : ""}${esc(t.items.map((it) => exName(exOf(it.ex))).join(", "))}${lu ? ` · ${esc(T("last", "zuletzt"))} ${esc(rel(lu))}` : ""}</span></button>`;
@@ -845,15 +935,16 @@
     const used = (derived().byEx.get(id) || []).length;
     $("xmHead").innerHTML = `${badgeEx(x)}<div class="xmt"><b id="xmTitle">${esc(exName(x))}</b><span class="exmeta"><i style="background:${GROUP_COLORS[x.group] || "#D4D4D8"}"></i>${esc(groupName(x.group))} · ${esc(kindText(x.kind))}${used ? ` · ${esc(pl(used, "workout"))}` : ""}</span></div>`;
     const item = (act, icon, t1, t2, extra, arg) => `<button type="button" class="menuitem${extra || ""}" data-action="${act}"${arg != null ? ` data-arg="${arg}"` : ""}${extra && extra.includes("disabled") ? " disabled" : ""}><span class="mi" aria-hidden="true">${icon}</span><span class="main"><span class="t1">${esc(t1)}</span>${t2 ? `<span class="t2">${esc(t2)}</span>` : ""}</span></button>`;
-    $("xmList").innerHTML =
+    $("xmList").innerHTML = unitize("" +
       item("xm-swap", "⇄", T("Swap exercise", "Übung tauschen"), has ? T("Picked the wrong one? Choose another – your entered sets stay.", "Falsche erwischt? Andere wählen – deine eingetragenen Sätze bleiben.") : T("Picked the wrong one? Choose another.", "Falsche erwischt? Einfach eine andere wählen."))
       + item("xm-edit", "✎", T("Edit exercise", "Übung bearbeiten"), x.base || used ? T("Name and muscle group", "Name und Muskelgruppe") : T("Name, muscle group and how it's measured", "Name, Muskelgruppe und Messart"))
       + item("xm-hist", "↗", T("History & records", "Verlauf & Rekorde"), used ? T("Chart of all your workouts", "Grafik über alle Trainings") : T("No data yet", "Noch keine Daten"))
       + item("xm-note", "✐", T("Note", "Notiz"), (db.settings.exNotes || {})[id] || T("e.g. seat level 4, close grip", "z. B. Sitz Stufe 4, enger Griff"))
+      + (x.kind === "kg" ? item("xm-step", "±", T(`Weight step: ${kg(stepOf(x))}`, `Gewichtsschritt: ${kg(stepOf(x))}`), T("For the suggestions – tap to change (0.5 · 1 · 1.25 · 2 · 2.5 · 5 kg)", "Für die Vorschläge – antippen zum Ändern (0,5 · 1 · 1,25 · 2 · 2,5 · 5 kg)")) : "")
       + (x.kind === "kg" ? item("xm-plates", "◎", T("Plate calculator", "Scheiben berechnen"), T("Which plates on each side?", "Welche Scheiben pro Seite?")) : "")
       + (c.i < L.length - 1 || (L[c.i] && L[c.i].ss) ? item("xm-ss", "⇅", L[c.i].ss ? T("Remove from superset", "Aus dem Supersatz lösen") : T("Superset with next exercise", "Supersatz mit nächster Übung"), L[c.i].ss ? T("Rest again after each set", "Wieder Pause nach jedem Satz") : T(`With ${exName(exOf(c.w === "d" ? L[c.i + 1].id : L[c.i + 1].ex))} – rest only after the second`, `Mit ${exName(exOf(c.w === "d" ? L[c.i + 1].id : L[c.i + 1].ex))} – Pause erst nach der zweiten`)) : "")
       + `<div class="two">${item("xm-move", "↑", T("Move up", "Nach oben"), "", c.i === 0 ? " half disabled" : " half", -1)}${item("xm-move", "↓", T("Move down", "Nach unten"), "", c.i === L.length - 1 ? " half disabled" : " half", 1)}</div>`
-      + `<button type="button" class="menuitem danger" data-action="xm-del" data-has="${has ? 1 : 0}"><span class="mi" aria-hidden="true">✕</span><span class="main"><span class="t1">${esc(c.w === "d" ? T("Remove from workout", "Aus dem Training entfernen") : T("Remove from plan", "Aus dem Workout entfernen"))}</span>${has ? `<span class="t2">${esc(T("Entered sets are lost", "Eingetragene Sätze gehen verloren"))}</span>` : ""}</span></button>`;
+      + `<button type="button" class="menuitem danger" data-action="xm-del" data-has="${has ? 1 : 0}"><span class="mi" aria-hidden="true">✕</span><span class="main"><span class="t1">${esc(c.w === "d" ? T("Remove from workout", "Aus dem Training entfernen") : T("Remove from plan", "Aus dem Workout entfernen"))}</span>${has ? `<span class="t2">${esc(T("Entered sets are lost", "Eingetragene Sätze gehen verloren"))}</span>` : ""}</span></button>`);
     showSheet("xmSheet");
   }
   function xmMove(dir) {
@@ -942,7 +1033,7 @@
     $("exCaliWrap").hidden = !!(x && x.base);
     $("exAllHint").hidden = !x;
     $("exErr").textContent = "";
-    const del = $("exDelete"); del.hidden = !x || x.base; del.classList.remove("armed"); del.textContent = T("Delete", "Löschen");
+    const del = $("exDelete"); del.hidden = !x; del.classList.remove("armed"); del.textContent = T("Delete", "Löschen");
     showSheet("exSheet");
     if (!x) setTimeout(() => $("exName").focus(), 60);
   }
@@ -968,15 +1059,82 @@
     toast(wasEdit ? T("Exercise saved", "Übung gespeichert") : T("Exercise added", "Übung angelegt"));
   });
   $("exDelete").addEventListener("click", () => {
-    const x = exEditing, b = $("exDelete"); if (!x || x.base) return;
-    const used = (derived().byEx.get(x.id) || []).length || db.templates.some((t) => t.items.some((it) => it.ex === x.id));
-    if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = used ? T("Hide?", "Ausblenden?") : T("Really delete?", "Wirklich löschen?"); return; }
-    if (used) { const c = db.exercises.find((e) => e.id === x.id); if (c) c.hidden = true; }
-    else db.exercises = db.exercises.filter((e) => e.id !== x.id);
-    persist(); closeSheets();
+    const x = exEditing, b = $("exDelete"); if (!x) return;
+    if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = T("Really delete?", "Wirklich löschen?"); return; }
+    closeSheets();
     const top = state.stack[state.stack.length - 1]; if (top.v === "exercise" && top.p === x.id) state.stack.pop();
-    render(); toast(used ? T("Exercise hidden – your data stays", "Übung ausgeblendet – deine Daten bleiben") : T("Exercise deleted", "Übung gelöscht"));
+    exRemove(x.id);
   });
+
+  /* ===== 1.9: delete exercises – built-in ones too. Used ones are only hidden, so your history, records and plans stay intact. ===== */
+  function exRemove(id, rowEl) {
+    const x = EX.get(id); if (!x) return;
+    const used = (derived().byEx.get(id) || []).length || db.templates.some((t) => t.items.some((it) => it.ex === id));
+    let undo;
+    if (x.base) { db.settings.exHidden = [...new Set([...(db.settings.exHidden || []), id])]; undo = () => { db.settings.exHidden = (db.settings.exHidden || []).filter((k) => k !== id); }; }
+    else if (used) { const c = db.exercises.find((e) => e.id === id); if (!c) return; c.hidden = true; undo = () => { c.hidden = false; }; }
+    else { const i = db.exercises.findIndex((e) => e.id === id); if (i < 0) return; const c = db.exercises[i]; db.exercises.splice(i, 1); undo = () => { db.exercises.splice(Math.min(i, db.exercises.length), 0, c); }; }
+    haptic("medium");
+    const done = () => {
+      persist(); render();
+      toast(used ? T(`“${exName(x)}” deleted – your history stays`, `„${exName(x)}“ gelöscht – dein Verlauf bleibt`) : T(`“${exName(x)}” deleted`, `„${exName(x)}“ gelöscht`),
+        { label: T("Undo", "Rückgängig"), fn: () => { undo(); persist(); render(); } });
+    };
+    if (rowEl && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const h = rowEl.offsetHeight; rowEl.style.height = h + "px"; rowEl.classList.add("gone");
+      requestAnimationFrame(() => { rowEl.style.height = "0px"; });
+      setTimeout(done, 240);
+    } else done();
+    swOpen = null;
+  }
+  function exRestore(id) {
+    const x = EX.get(id); if (!x) return;
+    if (x.base) db.settings.exHidden = (db.settings.exHidden || []).filter((k) => k !== id);
+    else { const c = db.exercises.find((e) => e.id === id); if (c) c.hidden = false; }
+    persist(); render(); haptic("success");
+    toast(T(`“${exName(x)}” is back`, `„${exName(x)}“ ist wieder da`));
+  }
+
+  /* swipe a row to the left → the red Delete button appears (like Mail/Notes); swipe far → delete right away */
+  let sw = null, swOpen = null;
+  const SW_OPEN = 92;
+  function swSet(el, x, anim) { const r = el.querySelector(".row"); if (!r) return; r.style.transition = anim ? "" : "none"; r.style.transform = x ? `translate3d(${x}px,0,0)` : ""; el.style.setProperty("--sw", `${-x}px`); }
+  function swClose(anim) { if (!swOpen) return; const el = swOpen; swOpen = null; swSet(el, 0, anim !== false); el.classList.remove("open"); }
+  document.addEventListener("touchstart", (e) => {
+    sw = null;
+    const el = e.target.closest && e.target.closest(".swipe");
+    if (swOpen && el !== swOpen) swClose();
+    if (!el || e.touches.length !== 1 || e.target.closest(".swipe-del")) return;
+    const t = e.touches[0];
+    sw = { el, x: t.clientX, y: t.clientY, base: el === swOpen ? -SW_OPEN : 0, dx: el === swOpen ? -SW_OPEN : 0, on: false, W: el.offsetWidth || 320, full: false };
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    const g = sw; if (!g) return;
+    const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+    if (!g.on) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; }
+      if (Math.abs(dx) < 10) return;
+      if (dx > 0 && g.base === 0) { sw = null; return; }   // to the right on a closed row = going back
+      g.on = true; g.x = t.clientX; g.el.classList.add("dragging");
+    }
+    if (e.cancelable) e.preventDefault();
+    let x = g.base + (t.clientX - g.x); if (x > 0) x = x * 0.2;
+    g.dx = x; swSet(g.el, x, false);
+    const full = x < -g.W * 0.6; if (full !== g.full) { g.full = full; g.el.classList.toggle("full", full); if (full) haptic("medium"); }
+  }, { passive: false });
+  const swEnd = () => {
+    const g = sw; sw = null; if (!g || !g.on) return;
+    g.el.classList.remove("dragging", "full"); g.el.dataset.swiped = String(Date.now());
+    if (g.dx < -g.W * 0.6) { swSet(g.el, -g.W, true); exRemove(g.el.dataset.ex, g.el); return; }
+    if (g.dx < -SW_OPEN * 0.45) { swSet(g.el, -SW_OPEN, true); g.el.classList.add("open"); if (swOpen !== g.el) haptic("light"); swOpen = g.el; }
+    else { swSet(g.el, 0, true); g.el.classList.remove("open"); if (swOpen === g.el) swOpen = null; }
+  };
+  document.addEventListener("touchend", swEnd); document.addEventListener("touchcancel", swEnd);
+  // a tap right after a swipe, or on an open row, doesn't open the exercise – it closes the row
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest && e.target.closest(".swipe"); if (!el || e.target.closest(".swipe-del")) return;
+    if (Date.now() - (+el.dataset.swiped || 0) < 450 || el === swOpen) { e.stopPropagation(); e.preventDefault(); swClose(); }
+  }, true);
 
   /* ---------- Other sports: log sheet ---------- */
   let actEditing = null, actSport = "run", actKind = "", actRpe = 0;
@@ -999,7 +1157,7 @@
     actEditing = s || null;
     actKind = s ? s.kind || "" : ""; actRpe = s ? s.rpe || 0 : 0;
     $("actName").value = s ? s.name || "" : "";
-    $("actDist").value = s && s.dist ? fmtIn(s.dist) : "";
+    $("actDist").value = s && s.dist ? fmtIn(Math.round(toD(s.dist) * 100) / 100) : "";
     const dur = s ? s.dur : 0;
     $("actH").value = dur >= 3600 ? Math.floor(dur / 3600) : ""; $("actM").value = dur ? Math.floor((dur % 3600) / 60) : ""; $("actS").value = dur && dur % 60 ? dur % 60 : "";
     $("actGoals").value = s && s.goals ? s.goals : ""; $("actAssists").value = s && s.assists ? s.assists : "";
@@ -1019,14 +1177,14 @@
   $("actRpe").addEventListener("change", (ev) => { actRpe = +ev.target.value; });
   const actDur = () => (parseNum($("actH").value) || 0) * 3600 + (parseNum($("actM").value) || 0) * 60 + ($("actSWrap").hidden ? 0 : parseNum($("actS").value) || 0);
   function updateActPreview() {
-    const p = $("actPreview"), dist = parseNum($("actDist").value), dur = actDur();
-    if (actSport === "run" && dist > 0 && dur > 0) { p.hidden = false; p.innerHTML = `Pace <b>${paceTxt(dur / dist)}</b> · <b>${nf1.format(dist / (dur / 3600))} km/h</b>`; }
-    else if (actSport === "hyrox" && dist > 0 && dur > 0) { p.hidden = false; p.innerHTML = `Ø <b>${paceTxt(dur / dist)}</b> ${esc(T("incl. stations", "inklusive Stationen"))}`; }
+    const p = $("actPreview"), dist = fromD(parseNum($("actDist").value) || 0) || null, dur = actDur();
+    if (actSport === "run" && dist > 0 && dur > 0) { p.hidden = false; p.innerHTML = unitize(`Pace <b>${paceTxt(dur / dist)}</b> · <b>${nf1.format(toD(dist) / (dur / 3600))} ${uD()}/h</b>`); }
+    else if (actSport === "hyrox" && dist > 0 && dur > 0) { p.hidden = false; p.innerHTML = unitize(`Ø <b>${paceTxt(dur / dist)}</b> ${esc(T("incl. stations", "inklusive Stationen"))}`); }
     else p.hidden = true;
   }
   $("actForm").addEventListener("submit", (ev) => {
     ev.preventDefault();
-    const dist = parseNum($("actDist").value), dur = Math.round(actDur()), sp = actSport;
+    const dRaw = parseNum($("actDist").value), dist = dRaw == null ? null : Math.round(fromD(dRaw) * 1e4) / 1e4, dur = Math.round(actDur()), sp = actSport;
     const err = (m) => { $("actErr").textContent = m; };
     if (sp === "other" && !$("actName").value.trim()) return err(T("Which sport? E.g. “Cycling”.", "Welche Sportart? Trag z. B. „Radfahren\" ein."));
     if (sp === "run" && !(dist > 0)) return err(T("How far did you run?", "Wie weit bist du gelaufen?"));
@@ -1104,6 +1262,7 @@
     else if (por > 0 || parseNum($("foodPc").value) > 0) { const w = por > 0 ? por : parseNum($("foodPc").value); h += `<br>${esc(por > 0 ? T("1 serving", "1 Portion") : T("1 piece", "1 Stück"))} (${nf.format(w)} ${unit}): <b>${nf0.format(((k || calc) * w) / 100)} kcal</b> · ${esc(macroLine1({ p: (p * w) / 100, f: (f * w) / 100, c: (c * w) / 100 }))} g`; }
     $("foodPreview").innerHTML = h;
   }
+  $("foodForm").addEventListener("input", () => { const e = $("foodErr"); if (e.dataset.warned) { e.dataset.warned = ""; e.className = "err"; e.textContent = ""; } });
   $("foodForm").addEventListener("submit", (ev) => {
     ev.preventDefault();
     const err = (t) => { $("foodErr").textContent = t; };
@@ -1122,6 +1281,8 @@
     if ([v.p, v.f, v.c, v.sf, v.su, v.fi, v.sa].some((x) => x != null && x < 0) || v.p + v.f + v.c > 101) { err(foodPer === "por" ? T("Per 100 g that would be more than 100 g – check the serving size.", "Auf 100 g wären das mehr als 100 g – bitte die Portionsgröße prüfen.") : T("Per 100 g the values can't add up to more than 100 g.", "Pro 100 g können die Werte zusammen nicht mehr als 100 g sein.")); return; }
     if (v.sf != null && v.sf > v.f + 0.05) { err(T("Saturates can't be more than fat.", "Gesättigte Fettsäuren können nicht mehr als Fett sein.")); return; }
     if (v.su != null && v.su > v.c + 0.05) { err(T("Sugars can't be more than carbs.", "Zucker kann nicht mehr als Kohlenhydrate sein.")); return; }
+    if (v.kcal > 0) { const est = 4 * v.p + 4 * v.c + 9 * v.f, dev = Math.abs(v.kcal - est) / v.kcal;
+      if (dev > 0.2 && $("foodErr").dataset.warned !== "1") { $("foodErr").dataset.warned = "1"; $("foodErr").className = "warnline"; err(T(`The calories (${Math.round(v.kcal)}) don't quite match protein, fat and carbs (≈ ${Math.round(est)} kcal per 100 g). Possible reasons: alcohol, fibre or sweeteners – or a typo. Tap save again to keep it.`, `Die Kalorien (${Math.round(v.kcal)}) passen nicht ganz zu Eiweiß, Fett und Kohlenhydraten (≈ ${Math.round(est)} kcal pro 100 g). Mögliche Gründe: Alkohol, Ballaststoffe oder Süßungsmittel – oder ein Tippfehler. Zum Speichern noch einmal tippen.`)); return; } }
     const off = foodOff, liq = foodPer === "ml" || (foodPer === "por" && !!(foodEditing ? foodEditing.liq : off && off.liq));
     const rec = {
       id: foodEditing ? foodEditing.id : "f" + newId(), name, ...(brand ? { brand } : {}), p: r1(v.p), f: r1(v.f), c: r1(v.c), kcal: v.kcal > 0 ? Math.round(v.kcal) : 0,
@@ -1164,7 +1325,7 @@
   }
   function renderFoodPick() {
     const q = $("fpickQ").value.trim(), hits = q ? searchFoods(q, 30) : FOODS.slice(0, 30), list = hits.length || !q ? hits : suggestFoods(q, 5);
-    $("fpickList").innerHTML = (list.map((x) => `<button type="button" class="pickrow" data-action="fpick-choose" data-arg="${esc(x.id)}">${badge(foodName(x), x.own ? "#F2D830" : "#71EBBC")}<span class="main"><span class="t1">${esc(foodName(x))}${x.own ? ` <span class="tag">${esc(T("Own", "Eigene"))}</span>` : ""}</span><span class="t2">${nf0.format(x.kcal)} kcal · ${esc(macroLine1(x))} g ${esc(T("per 100 g", "pro 100 g"))}</span></span><span></span></button>`).join("") || `<p class="hint" style="padding:14px 0">${esc(T("Nothing found in the app.", "In der App nichts gefunden."))}</p>`)
+    $("fpickList").innerHTML = (list.map((x) => `<button type="button" class="pickrow" data-action="fpick-choose" data-arg="${esc(x.id)}">${badge(foodName(x), x.own ? "#84F230" : "#71EBD0")}<span class="main"><span class="t1">${esc(foodName(x))}${x.own ? ` <span class="tag">${esc(T("Own", "Eigene"))}</span>` : ""}</span><span class="t2">${nf0.format(x.kcal)} kcal · ${esc(macroLine1(x))} g ${esc(T("per 100 g", "pro 100 g"))}</span></span><span></span></button>`).join("") || `<p class="hint" style="padding:14px 0">${esc(T("Nothing found in the app.", "In der App nichts gefunden."))}</p>`)
       + `<div class="offbox" id="fpickOff">${offBlockHTML("pick", q)}</div>`;
   }
   function applyPickedFood(ctx, id) {
@@ -1425,23 +1586,33 @@
     if (!actx || !db.settings.sound) return;
     try { [0, 0.22].forEach((t0) => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(actx.destination); const t = actx.currentTime + t0; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18); o.start(t); o.stop(t + 0.2); }); } catch { /* ignore */ }
   }
-  const saveRest = () => { try { if (rest) localStorage.setItem(REST_KEY, JSON.stringify(rest)); else localStorage.removeItem(REST_KEY); } catch { /* ignore */ } };
+  const saveRest = () => { if (!tabActive) return; try { if (rest) localStorage.setItem(REST_KEY, JSON.stringify(rest)); else localStorage.removeItem(REST_KEY); } catch { /* ignore */ } };
   function startRest(sec) { const total = sec != null ? sec : +db.settings.rest || 0; if (!total) return; rest = { end: Date.now() + total * 1000, total }; saveRest(); tickRest(); $("fab").hidden = true; }
   function stopRest() { rest = null; saveRest(); tickRest(); }
   function tickRest() {
     const bar = $("restbar");
-    if (!rest) { bar.hidden = true; bar.classList.remove("over"); document.body.classList.remove("resting"); clearInterval(restTimer); restTimer = 0; const top = state.stack[state.stack.length - 1]; $("fab").hidden = !FAB[top.v]; return; }
+    if (!rest) { const rb = $("restBig"); if (rb) rb.hidden = true; bar.hidden = true; bar.classList.remove("over"); document.body.classList.remove("resting"); clearInterval(restTimer); restTimer = 0; const top = state.stack[state.stack.length - 1]; $("fab").hidden = !FAB[top.v]; return; }
     const left = (rest.end - Date.now()) / 1000;
     bar.hidden = false; document.body.classList.add("resting");
     if (left <= 0) {
       if (!rest.rang) { rest.rang = true; saveRest(); try { navigator.vibrate && navigator.vibrate([180, 90, 180]); } catch { /* ignore */ } beep(); }
-      bar.classList.add("over"); $("restLabel").textContent = T("Rest over – next set", "Pause vorbei – nächster Satz"); $("restTime").textContent = "+" + clock(-left); $("restProg").style.width = "100%";
+      bar.classList.add("over"); $("restLabel").textContent = T(`Rest over for ${clock(-left)}`, `Pause seit ${clock(-left)} vorbei`); $("restTime").textContent = "+" + clock(-left); $("restProg").style.width = "100%";
       if (-left > 90) { stopRest(); return; }
     } else {
       bar.classList.remove("over"); $("restLabel").textContent = T("Rest", "Pause"); $("restTime").textContent = clock(Math.ceil(left));
       $("restProg").style.width = `${clamp((1 - left / rest.total) * 100, 0, 100).toFixed(1)}%`;
     }
+    paintRestBig(left);
     if (!restTimer) restTimer = setInterval(tickRest, 250);
+  }
+  /* 2.0 · the big rest view: time left in large numbers, and what comes next */
+  function paintRestBig(left) {
+    const el = $("restBig"); if (!el || el.hidden) return;
+    $("rbLabel").textContent = left <= 0 ? T(`Rest over for ${clock(-left)}`, `Pause seit ${clock(-left)} vorbei`) : T("Rest", "Pause");
+    $("rbTime").textContent = left <= 0 ? "+" + clock(-left) : clock(Math.ceil(left)); el.classList.toggle("over", left <= 0);
+    let nx = "";
+    if (draft) { for (let k = 0; k < draft.ex.length && !nx; k++) { const e = draft.ex[k], x = exOf(e.id), c = curSet(e, x, draft); if (c && c.open) nx = `${exName(x)} · ${T("set", "Satz")} ${c.no}${curTxt(x, c) ? ` · ${curTxt(x, c)}` : ""}`; } }
+    $("rbNext").textContent = nx ? T(`Up next: ${nx}`, `Als Nächstes: ${nx}`) : "";
   }
   setInterval(() => {
     if (!draft || draft.editOf) return;
@@ -1465,43 +1636,242 @@
     if (!ok) { const url = URL.createObjectURL(file), a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); }
     if (filename.includes("backup")) { try { localStorage.setItem(BACKUP_KEY, new Date().toISOString()); } catch { /* ignore */ } render(); }
   }
-  function exportJson() { offer(`pft-backup-${todayISO()}.json`, JSON.stringify({ app: "pft", version: 3, appVersion: VERSION, exportedAt: new Date().toISOString(), data: packDb(db) })); }
-  function exportCsv() {
+  function exportJson() { offer(`pft-backup-${todayISO()}.json`, JSON.stringify({ app: "pft", version: 4, appVersion: VERSION, exportedAt: new Date().toISOString(), prefs: prefsNow(), data: packDb(db) })); }
+  /* 2.0 · three files instead of three tables in one: training, food, body weight */
+  function exportCsv(kind) {
     const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`, num = (v) => (v == null || v === "" ? "" : String(v).replace(".", ","));
-    const lines = ["Datum;Uhrzeit;Sportart;Training;Übung;Stufe;Muskelgruppe;Satz;Satzart;Supersatz;Gewicht (kg);Wdh.;Sekunden;RIR;e1RM (kg);Dauer (min);Distanz (km);Art;Anstrengung;Notiz;Übungsnotiz"];
+    const lines = [`Datum;Uhrzeit;Sportart;Training;Übung;Stufe;Muskelgruppe;Satz;Satzart;Supersatz;Gewicht (${uW()});Wdh.;Sekunden;RIR;e1RM (${uW()});Dauer (min);Distanz (${uD()});Art;Anstrengung;Notiz;Übungsnotiz`];
     const notes = db.settings.exNotes || {};
     for (const s of derived().asc) {
       const base = [s.date.split("-").reverse().join("."), s.time || "", SPORTS[s.sport].de];
       if (isLift(s)) {
-        for (const e of s.ex) { const x = exOf(e.id); let n = 0; e.sets.forEach((st) => { lines.push(base.concat([q(s.name), q(x.de), q(hasLv(x) ? x.lv[lvKey(x, e.lv)][1] : ""), x.group, st.wu ? "A" : st.drop ? "D" : ++n, st.wu ? "Aufwärmen" : st.drop ? "Dropsatz" : "", e.ss ? "ja" : "", num(st.w), st.r || "", st.t || "", st.rir != null ? st.rir : "", x.kind === "kg" && !st.wu && !st.drop ? num(Math.round(e1rmOf(+st.w, +st.r) * 10) / 10) : "", Math.round(s.dur / 60), "", "", "", q(s.note), q(notes[e.id] || "")]).join(";")); }); }
-      } else lines.push(base.concat([q(s.name || ""), "", "", "", "", "", "", "", "", "", "", "", Math.round(s.dur / 60), num(s.dist || ""), q(s.kind || ""), s.rpe || "", q(s.note), q("")]).join(";"));
+        for (const e of s.ex) { const x = exOf(e.id); let n = 0; e.sets.forEach((st) => { lines.push(base.concat([q(s.name), q(x.de), q(hasLv(x) ? x.lv[lvKey(x, e.lv)][1] : ""), x.group, st.wu ? "A" : st.drop ? "D" : ++n, st.wu ? "Aufwärmen" : st.drop ? "Dropsatz" : "", e.ss ? "ja" : "", num(dispW(st.w)), st.r || "", st.t || "", st.rir != null ? st.rir : "", x.kind === "kg" && !st.wu && !st.drop ? num(Math.round(dispW(e1rmOf(+st.w, +st.r)) * 10) / 10) : "", Math.round(s.dur / 60), "", "", "", q(s.note), q(notes[e.id] || "")]).join(";")); }); }
+      } else lines.push(base.concat([q(s.name || ""), "", "", "", "", "", "", "", "", "", "", "", Math.round(s.dur / 60), num(s.dist ? Math.round(toD(s.dist) * 100) / 100 : ""), q(s.kind || ""), s.rpe || "", q(s.note), q("")]).join(";"));
     }
-    lines.push("", "Datum;Uhrzeit;Mahlzeit;Name;Lebensmittel;Menge;Gramm;kcal;Eiweiß (g);Fett (g);Kohlenhydrate (g)");
+    if (kind === "train") { offer(`pft-training-${todayISO()}.csv`, "\ufeff" + lines.join("\r\n")); return; }
+    lines.length = 0; lines.push("Datum;Uhrzeit;Mahlzeit;Name;Lebensmittel;Menge;Gramm;kcal;Eiweiß (g);Fett (g);Kohlenhydrate (g)");
     for (const m of db.meals.slice().sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")))) {
       for (const it of m.items) lines.push([m.date.split("-").reverse().join("."), m.time || "", q((MEAL_TYPES.find((t) => t[0] === m.type) || MEAL_TYPES[3])[2]), q(m.name || ""), q(it.n), q(amountTxt(it)), num(it.g), num(it.kcal), num(it.p), num(it.f), num(it.c)].join(";"));
     }
-    if (db.weights.length) { lines.push("", "Datum;Körpergewicht (kg)"); for (const w of db.weights) lines.push([w.date.split("-").reverse().join("."), num(w.kg)].join(";")); }
-    offer(`pft-${todayISO()}.csv`, "﻿" + lines.join("\r\n"));
+    if (kind === "food") { offer(`pft-ernaehrung-${todayISO()}.csv`, "\ufeff" + lines.join("\r\n")); return; }
+    lines.length = 0; lines.push(`Datum;Körpergewicht (${uW()})`); for (const w of db.weights) lines.push([w.date.split("-").reverse().join("."), num(dispW(w.kg))].join(";"));
+    offer(`pft-gewicht-${todayISO()}.csv`, "\ufeff" + lines.join("\r\n"));
   }
   /* the weight you entered here wins over the backup's for the same day */
   const mergeWeights = (a, b) => { const m = new Map(b.map((w) => [w.date, w])); for (const w of a) m.set(w.date, w); return [...m.values()].sort((x, y) => x.date.localeCompare(y.date)); };
+  /* 1.9.1 · loading a backup: preview first, then "replace everything" (data + settings, with a safety copy you can undo)
+     or "merge" (keeps what's here, adds what's missing). A broken or foreign file changes nothing. */
+  const UNDO_KEY = "undo", UNDO_LS = "pft.undo", UNDO_DAYS = 7;
+  const appEmpty = () => !db.sessions.some((x) => !x.example) && !db.meals.some((x) => !x.example) && !db.weights.length && !db.exercises.length && !db.foods.length && !db.templates.some((x) => !x.example) && !db.mealTpls.some((x) => !x.example);
   async function importBackup(input) {
     const file = input.files && input.files[0]; input.value = "";
     if (!file) return;
-    try {
-      const parsed = JSON.parse(await file.text());
-      if (!parsed || parsed.app !== "pft" || !parsed.data) { toast(T("That isn't a PFT backup", "Das ist kein PFT-Backup")); return; }
-      const inc = normDb(parsed.data);
-      const merge = (a, b) => { const ids = new Set(a.map((x) => x.id)); return a.concat(b.filter((x) => !ids.has(x.id))); };
-      const n0 = db.sessions.length, m0 = db.meals.length;
-      db.sessions = merge(db.sessions, inc.sessions); db.templates = merge(db.templates, inc.templates); db.exercises = merge(db.exercises, inc.exercises);
-      db.meals = merge(db.meals, inc.meals); db.foods = merge(db.foods, inc.foods); db.mealTpls = merge(db.mealTpls, inc.mealTpls);
-      db.weights = mergeWeights(db.weights, inc.weights);
-      buildFoodIndex(); unpackDb(db); upgradeMeals();
-      db.settings = { ...inc.settings, ...db.settings, exOver: { ...inc.settings.exOver, ...db.settings.exOver }, exNotes: { ...inc.settings.exNotes, ...db.settings.exNotes }, goals: db.settings.goals.kcal || db.settings.goals.p ? db.settings.goals : inc.settings.goals };
-      persist(); render();
-      toast(T(`${pl(db.sessions.length - n0, "session")} and ${pl(db.meals.length - m0, "meal")} loaded`, `${pl(db.sessions.length - n0, "session")} und ${pl(db.meals.length - m0, "meal")} geladen`));
-    } catch { toast(T("The file couldn't be read", "Die Datei konnte nicht gelesen werden")); }
+    let parsed = null;
+    try { parsed = JSON.parse(await file.text()); } catch { parsed = undefined; }
+    if (parsed === undefined) { toast(T("The file is damaged or not a PFT backup – nothing was changed.", "Die Datei ist beschädigt oder kein PFT-Backup – nichts wurde geändert.")); return; }
+    if (!parsed || typeof parsed !== "object" || parsed.app !== "pft" || !parsed.data || typeof parsed.data !== "object") { toast(T("That isn't a PFT backup – nothing was changed.", "Das ist kein PFT-Backup – nichts wurde geändert.")); return; }
+    let inc;
+    try { inc = normDb(parsed.data); } catch { toast(T("The backup can't be read – nothing was changed.", "Das Backup lässt sich nicht lesen – nichts wurde geändert.")); return; }
+    const when = parsed.exportedAt && !isNaN(Date.parse(parsed.exportedAt)) ? new Date(parsed.exportedAt) : null;
+    const rows = [
+      [T("Saved", "Gesichert"), when ? `${dateFmt.format(when)}, ${pad(when.getHours())}:${pad(when.getMinutes())}` : T("unknown", "unbekannt")],
+      [T("App version", "App-Version"), parsed.appVersion ? String(parsed.appVersion).slice(0, 12) : T("before 1.8", "vor 1.8")],
+      [T("Workouts", "Trainings"), nf0.format(inc.sessions.length)], [T("Meals", "Mahlzeiten"), nf0.format(inc.meals.length)],
+      [T("Weights", "Gewichte"), nf0.format(inc.weights.length)], [T("Own exercises", "Eigene Übungen"), nf0.format(inc.exercises.length)]
+    ];
+    const empty = appEmpty(), pre = empty ? "replace" : "merge";
+    const opt = (v, t1, t2) => `<label class="impopt"><input type="radio" name="impMode" value="${v}"${v === pre ? " checked" : ""}><span><b>${esc(t1)}</b><small>${esc(t2)}</small></span></label>`;
+    ask(T("Load backup?", "Backup laden?"),
+      `<dl class="impprev">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+       ${opt("replace", T("Replace everything", "Alles übernehmen"), T("Data and settings come from the backup. What's here now is kept as a safety copy for 7 days.", "Daten und Einstellungen kommen aus dem Backup. Der jetzige Stand bleibt 7 Tage als Sicherheitskopie."))}
+       ${opt("merge", T("Merge", "Zusammenführen"), T("Keeps your entries and settings here and adds what's missing.", "Behält deine Einträge und Einstellungen hier und ergänzt, was fehlt."))}`,
+      [{ label: T("Load", "Laden"), cls: "primary", fn: () => { const m = document.querySelector('input[name="impMode"]:checked'); if (m && m.value === "replace") replaceFromBackup(parsed, inc); else mergeBackup(inc); } },
+       { label: T("Cancel", "Abbrechen") }]);
+  }
+  function mergeBackup(inc) {
+    const merge = (a, b) => { const ids = new Set(a.map((x) => x.id)); return a.concat(b.filter((x) => !ids.has(x.id))); };
+    const n0 = db.sessions.length, m0 = db.meals.length;
+    db.sessions = merge(db.sessions, inc.sessions); db.templates = merge(db.templates, inc.templates); db.exercises = merge(db.exercises, inc.exercises);
+    db.meals = merge(db.meals, inc.meals); db.foods = merge(db.foods, inc.foods); db.mealTpls = merge(db.mealTpls, inc.mealTpls);
+    db.weights = mergeWeights(db.weights, inc.weights);
+    buildFoodIndex(); unpackDb(db); upgradeMeals();
+    // settings: yours stay; the backup only fills gaps per exercise (names, notes, weight steps) and goals if you have none.
+    // Hidden sports and deleted exercises stay as they are here – merging must never hide something you use on this phone.
+    const cur = db.settings, b = inc.settings;
+    db.settings = { ...cur, exOver: { ...b.exOver, ...cur.exOver }, exNotes: { ...b.exNotes, ...cur.exNotes }, exStep: { ...(b.exStep || {}), ...(cur.exStep || {}) }, goals: cur.goals.kcal || cur.goals.p ? cur.goals : b.goals };
+    persist(); render();
+    toast(T(`Merged: ${pl(db.sessions.length - n0, "session")} and ${pl(db.meals.length - m0, "meal")} added`, `Zusammengeführt: ${pl(db.sessions.length - n0, "session")} und ${pl(db.meals.length - m0, "meal")} ergänzt`));
+  }
+  /* the safety copy: only the last one, in IndexedDB under its own key (localStorage if IndexedDB isn't there) */
+  async function undoPut(v) {
+    if (idb) { try { await idbPut(UNDO_KEY, v); try { localStorage.removeItem(UNDO_LS); } catch { /* ignore */ } return true; } catch { /* fall through */ } }
+    try { localStorage.setItem(UNDO_LS, JSON.stringify(v)); return true; } catch { return false; }
+  }
+  async function undoGet() {
+    let v = null;
+    if (idb) { try { v = await idbGet(UNDO_KEY); } catch { v = null; } }
+    if (!v) v = readJSON(UNDO_LS);
+    return v && v.data && v.at && Date.now() - Date.parse(v.at) < UNDO_DAYS * 864e5 ? v : null;
+  }
+  async function undoDrop() { if (idb) { try { await idbDo("readwrite", (st) => st.delete(UNDO_KEY)); } catch { /* ignore */ } } try { localStorage.removeItem(UNDO_LS); } catch { /* ignore */ } undoInfo = null; }
+  let undoInfo = null;   // { at } while a safety copy exists – shown under More → Your data
+  async function refreshUndoInfo() { const v = await undoGet(); const was = !!undoInfo; undoInfo = v ? { at: v.at } : null; if (was !== !!undoInfo && state.tab === "more") render(); }
+  const prefsNow = () => { const o = {}; try { o.lang = LANG; const op = localStorage.getItem(OPEN_KEY); if (op) o.open = op; } catch { /* ignore */ } return o; };
+  function applyPrefs(p) {
+    if (!p || typeof p !== "object") return;
+    try { if (["splash", "menu", "start"].includes(p.open)) localStorage.setItem(OPEN_KEY, p.open); } catch { /* ignore */ }
+    if ((p.lang === "de" || p.lang === "en") && p.lang !== LANG) { LANG = p.lang; try { localStorage.setItem(LANG_KEY, LANG); } catch { /* ignore */ } setLocale(); applyStatic(); }
+  }
+  async function replaceFromBackup(parsed, inc) {
+    await flushSave();
+    const ok = await undoPut({ at: new Date().toISOString(), data: packDb(db), prefs: prefsNow() });
+    if (!ok && !appEmpty()) { toast(T("No room for a safety copy – save a backup of this phone first.", "Kein Platz für eine Sicherheitskopie – sichere zuerst ein Backup von diesem Stand.")); return; }
+    db = inc; buildEx(); buildFoodIndex(); unpackDb(db); upgradeMeals();
+    applyPrefs(parsed.prefs);
+    undoInfo = ok ? { at: new Date().toISOString() } : null;
+    applyTheme(); persist(); buildEx(); ver++; render();
+    toast(T(`Backup loaded: ${pl(db.sessions.length, "session")}, ${pl(db.meals.length, "meal")}`, `Backup geladen: ${pl(db.sessions.length, "session")}, ${pl(db.meals.length, "meal")}`), ok ? { label: T("Undo", "Rückgängig"), fn: undoReplace } : null);
+  }
+  async function undoReplace() {
+    const v = await undoGet();
+    if (!v) { toast(T("The safety copy is gone.", "Die Sicherheitskopie ist nicht mehr da.")); return; }
+    const raw = v.data; db = normDb(raw); buildEx(); buildFoodIndex(); unpackDb(db); upgradeMeals();
+    applyPrefs(v.prefs); applyTheme(); await persist(); await undoDrop(); ver++; render();
+    toast(T("Previous state restored", "Vorheriger Stand wiederhergestellt"));
+  }
+
+  /* ================= 2.0 · First start: three short steps, each can be skipped, under a minute =================
+     1 what you track (the rest is hidden, can be switched on under More → App) · 2 how often a week · 3 how to start */
+  const programs = () => ({
+    full: [T("Full body (2–3×)", "Ganzkörper (2–3×)"), [[T("Full body A", "Ganzkörper A"), [["x:squat", 3, "6–8"], ["x:bench", 3, "6–8"], ["x:latpull", 3, "8–10"], ["x:rdl", 3, "8–10"], ["x:plank", 3, "30–45"]]], [T("Full body B", "Ganzkörper B"), [["x:deadlift", 3, "5"], ["x:ohp", 3, "6–8"], ["x:cable-row", 3, "8–10"], ["x:leg-press", 3, "10–12"], ["x:db-curl", 3, "10–12"]]]]],
+    ul: [T("Upper / lower (4×)", "Oberkörper / Unterkörper (4×)"), [[T("Upper A", "Oberkörper A"), [["x:bench", 3, "6–8"], ["x:bb-row", 3, "8–10"], ["x:ohp", 3, "6–8"], ["x:latpull", 3, "8–10"], ["x:pushdown", 2, "10–12"]]], [T("Lower A", "Unterkörper A"), [["x:squat", 3, "5–8"], ["x:rdl", 3, "8–10"], ["x:leg-press", 3, "10–12"], ["x:leg-curl", 3, "10–12"], ["x:calf", 3, "12–15"]]], [T("Upper B", "Oberkörper B"), [["x:incline-db", 3, "8–10"], ["x:cable-row", 3, "10–12"], ["x:db-ohp", 3, "8–10"], ["x:pullup", 3, "6–10"], ["x:lat-raise", 3, "12–15"]]], [T("Lower B", "Unterkörper B"), [["x:deadlift", 3, "5"], ["x:bss", 3, "8–10"], ["x:hip-thrust", 3, "8–10"], ["x:leg-ext", 3, "10–12"], ["x:plank", 3, "30–45"]]]]],
+    ppl: [T("Push / pull / legs", "Push / Pull / Beine"), SAMPLE_TPL.map(([n, items]) => [n, items])],
+    cali: [T("Calisthenics start", "Calisthenics-Einstieg"), [["Calisthenics", [["x:pushup", 3, "8–12"], ["x:pullup", 3, "3–8"], ["x:dips", 3, "5–10"], ["x:hang-leg", 3, "8–10"], ["c:handstand", 3, "20–30", 0]]]]]
+  });
+  let onb = null;
+  function openOnboarding(manual) {
+    onb = { step: 1, areas: new Set(manual ? AREAS.filter(areaOn) : []), goal: db.settings.weekGoal || 3, manual: !!manual };
+    $("onb").hidden = false; document.body.classList.add("onbopen"); paintOnb();
+  }
+  function closeOnb() { $("onb").hidden = true; document.body.classList.remove("onbopen"); db.settings.onb = true; persist(); onb = null; render(); }
+  function paintOnb() {
+    const o = onb; if (!o) return;
+    const dots = `<div class="onb-dots" aria-hidden="true">${[1, 2, 3].map((k) => `<i class="${k <= o.step ? "on" : ""}"></i>`).join("")}</div>`;
+    const top = `<div class="onb-top">${dots}<button type="button" class="linkbtn" data-onb="skip">${esc(o.step < 3 ? T("Skip", "Überspringen") : T("Later", "Später"))}</button></div>`;
+    let body = "";
+    if (o.step === 1) body = `<h2>${esc(T("What do you want to track?", "Was willst du tracken?"))}</h2><p>${esc(T("Pick all that fit – you can change it any time under More.", "Wähle alles, was passt – änderbar jederzeit unter Mehr."))}</p>
+      <div class="onb-grid">${["gym", "cali", "run", "hyrox", "fb", "food"].map((k) => `<button type="button" class="onb-opt" data-onb="area" data-k="${k}" aria-pressed="${o.areas.has(k)}">${esc(areaName(k))}</button>`).join("")}</div>
+      <button type="button" class="btn primary" data-onb="next">${esc(T("Next", "Weiter"))}</button>`;
+    else if (o.step === 2) body = `<h2>${esc(T("How often a week?", "Wie oft pro Woche?"))}</h2><p>${esc(T("Your weekly goal – every sport counts. Three is a good start.", "Dein Wochenziel – jede Sportart zählt. Drei ist ein guter Anfang."))}</p>
+      <div class="seg seven">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<button type="button" data-onb="goal" data-k="${n}" aria-pressed="${n === o.goal}">${n}</button>`).join("")}</div>
+      <button type="button" class="btn primary" data-onb="next">${esc(T("Next", "Weiter"))}</button>`;
+    else if (o.step === 3) body = o.sub === "plans" ? `<h2>${esc(T("Pick a plan", "Plan wählen"))}</h2><p>${esc(T("Exercises, sets and reps are ready – change anything later.", "Übungen, Sätze und Wiederholungen sind fertig – alles später änderbar."))}</p>
+        <div class="onb-list">${Object.entries(programs()).map(([k, [name, tpls]]) => `<button type="button" class="choice" data-onb="prog" data-k="${k}"><b>${esc(name)}</b><span>${esc(tpls.map((t) => t[0]).join(" · "))}</span></button>`).join("")}</div>
+        <button type="button" class="linkbtn" data-onb="back">‹ ${esc(T("Back", "Zurück"))}</button>`
+      : `<h2>${esc(T("How do you want to start?", "Womit anfangen?"))}</h2>
+        <div class="onb-list"><button type="button" class="choice pri" data-onb="plans"><b>${esc(T("A ready plan", "Fertiger Plan"))}</b><span>${esc(T("Full body, upper/lower, push/pull/legs, calisthenics", "Ganzkörper, Ober-/Unterkörper, Push/Pull/Beine, Calisthenics"))}</span></button>
+        <button type="button" class="choice" data-onb="own"><b>${esc(T("My own plan", "Eigener Plan"))}</b><span>${esc(T("Build it from 100+ exercises", "Aus über 100 Übungen zusammenstellen"))}</span></button>
+        <label class="choice filechoice"><b>${esc(T("Data from another app", "Daten aus anderer App"))}</b><span>${esc(T("Hevy or Strong (CSV export)", "Hevy oder Strong (CSV-Export)"))}</span><input type="file" id="onbImport" accept=".csv,text/csv,text/plain"></label>
+        <label class="choice filechoice"><b>${esc(T("Load a PFT backup", "PFT-Backup laden"))}</b><span>${esc(T("From another phone or the browser", "Von einem anderen Handy oder dem Browser"))}</span><input type="file" id="onbBackup" accept=".json,application/json"></label></div>`;
+    $("onbBody").innerHTML = top + body;
+  }
+  function onbApply1() { if (onb.areas.size) { const hide = { ...db.settings.hide }; for (const k of ["gym", "cali", "run", "hyrox", "fb", "food"]) hide[k] = !onb.areas.has(k); db.settings.hide = hide; } }
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest && ev.target.closest("[data-onb]"); if (!b || !onb) return;
+    const a = b.dataset.onb, k = b.dataset.k; haptic("select");
+    if (a === "skip") { if (onb.step === 1) { onb.step = 2; paintOnb(); return; } if (onb.step === 2) { onb.step = 3; paintOnb(); return; } closeOnb(); return; }
+    if (a === "area") { if (onb.areas.has(k)) onb.areas.delete(k); else onb.areas.add(k); b.setAttribute("aria-pressed", String(onb.areas.has(k))); return; }
+    if (a === "goal") { onb.goal = +k; document.querySelectorAll('[data-onb="goal"]').forEach((x) => x.setAttribute("aria-pressed", String(+x.dataset.k === onb.goal))); return; }
+    if (a === "next") { if (onb.step === 1) onbApply1(); if (onb.step === 2) db.settings.weekGoal = onb.goal; onb.step++; persist(); paintOnb(); return; }
+    if (a === "plans") { onb.sub = "plans"; paintOnb(); return; }
+    if (a === "back") { onb.sub = null; paintOnb(); return; }
+    if (a === "prog") { const P = programs()[k]; if (!P) return; const made = P[1].map(([name, items]) => ({ id: newId() + Math.random().toString(36).slice(2, 5), name, items: items.map(([ex, sets, reps, lv]) => ({ ex, sets, reps, ...(lv != null ? { lv } : {}) })) })); db.templates = db.templates.concat(made); closeOnb(); toast(T(`${P[0]} is ready – start it on Today`, `${P[0]} ist bereit – auf „Heute“ starten`)); return; }
+    if (a === "own") { closeOnb(); selectTab("train"); newTemplate(); return; }
+  });
+  document.addEventListener("change", (ev) => { const t = ev.target; if (t.id === "onbImport") { closeOnb(); importOther(t); } if (t.id === "onbBackup") { closeOnb(); importBackup(t); } });
+  /* ================= 2.0 · plans: long-press for order and archive ================= */
+  const tplLong = { t: 0, x: 0, y: 0, id: null, fired: false };
+  function tplLongStart(ev) {
+    const el = ev.target.closest && ev.target.closest("[data-tpl-long]"); if (!el || (ev.touches && ev.touches.length > 1)) return;
+    const pt = ev.touches ? ev.touches[0] : ev; tplLong.x = pt.clientX; tplLong.y = pt.clientY; tplLong.id = el.dataset.tplLong; tplLong.fired = false;
+    clearTimeout(tplLong.t); tplLong.t = setTimeout(() => { tplLong.fired = true; haptic("medium"); openTplMenu(tplLong.id); }, 480);
+  }
+  const tplLongMove = (ev) => { if (!tplLong.id) return; const pt = ev.touches ? ev.touches[0] : ev; if (Math.hypot(pt.clientX - tplLong.x, pt.clientY - tplLong.y) > 9) { clearTimeout(tplLong.t); tplLong.id = null; } };
+  const tplLongEnd = () => { clearTimeout(tplLong.t); tplLong.id = null; };
+  document.addEventListener("touchstart", tplLongStart, { passive: true }); document.addEventListener("touchmove", tplLongMove, { passive: true }); document.addEventListener("touchend", tplLongEnd);
+  document.addEventListener("mousedown", (ev) => { if (ev.button === 0 && !("ontouchstart" in window)) tplLongStart(ev); }); document.addEventListener("mousemove", tplLongMove); document.addEventListener("mouseup", tplLongEnd);
+  document.addEventListener("click", (ev) => { if (tplLong.fired && ev.target.closest && ev.target.closest("[data-tpl-long]")) { ev.preventDefault(); ev.stopPropagation(); tplLong.fired = false; } }, true);
+  document.addEventListener("contextmenu", (ev) => { if (ev.target.closest && ev.target.closest("[data-tpl-long]")) ev.preventDefault(); });
+  function openTplMenu(id) {
+    const t = tplById(id); if (!t) return;
+    const act = db.templates.filter((x) => !x.arch), k = act.indexOf(t);
+    const move = (dir) => { const o = act[k + dir]; if (!o) return; const i = db.templates.indexOf(t), j = db.templates.indexOf(o); db.templates[i] = o; db.templates[j] = t; persist(); render(); };
+    const btns = t.arch ? [{ label: T("Make active again", "Wieder aktiv"), cls: "primary", fn: () => { delete t.arch; persist(); render(); toast(T(`${t.name || "Plan"} is active again`, `${t.name || "Plan"} ist wieder aktiv`)); } }]
+      : [...(k > 0 ? [{ label: T("↑ Move up", "↑ Nach oben"), fn: () => move(-1) }] : []), ...(k < act.length - 1 ? [{ label: T("↓ Move down", "↓ Nach unten"), fn: () => move(1) }] : []),
+        { label: T("Archive", "Archivieren"), fn: () => { t.arch = true; if (db.settings.tplNext && db.settings.tplNext.id === t.id) db.settings.tplNext = null; persist(); render(); toast(T(`${t.name || "Plan"} archived – it's no longer suggested`, `${t.name || "Plan"} archiviert – wird nicht mehr vorgeschlagen`), { label: T("Undo", "Rückgängig"), fn: () => { delete t.arch; persist(); render(); } }); } }];
+    ask(t.name || T("Plan", "Plan"), `<p>${esc(t.arch ? T("Archived plans aren't suggested on Today. Your workouts stay.", "Archivierte Pläne werden auf „Heute“ nicht vorgeschlagen. Deine Trainings bleiben.") : T(`Place ${k + 1} of ${act.length}. Up next is always the plan after the one you trained last.`, `Platz ${k + 1} von ${act.length}. Vorgeschlagen wird immer der Plan nach dem zuletzt trainierten.`))}</p>`, btns.concat([{ label: T("Close", "Schließen") }]));
+  }
+  /* ================= 2.0 · Import from Hevy / Strong ================= */
+  let impLoading = null, impRes = null, impText = "";
+  function loadImportLib() {
+    if (window.PFTIMPORT) return Promise.resolve();
+    if (!impLoading) impLoading = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "import.js?v=9dc7c334"; sc.onload = () => res(); sc.onerror = () => { impLoading = null; rej(new Error("import.js")); }; document.head.appendChild(sc); });
+    return impLoading;
+  }
+  async function importOther(input) {
+    const file = input.files && input.files[0]; input.value = ""; if (!file) return;
+    try { await loadImportLib(); } catch { toast(T("The importer couldn't be loaded – are you online?", "Der Import konnte nicht geladen werden – bist du online?")); return; }
+    try { impText = await file.text(); } catch { toast(T("The file couldn't be read", "Die Datei konnte nicht gelesen werden")); return; }
+    importRead();
+  }
+  function importRead(unit) {
+    const r = window.PFTIMPORT.read(impText, unit);
+    if (r.error) { toast(T("Not a Hevy or Strong export (CSV) – nothing was changed.", "Kein Hevy- oder Strong-Export (CSV) – nichts wurde geändert.")); return; }
+    if (r.needUnit) { ask(T("Which unit are the weights in?", "In welcher Einheit sind die Gewichte?"), `<p>${esc(T("The file doesn't say whether the weights are kg or lb.", "Die Datei sagt nicht, ob die Gewichte kg oder lb sind."))}</p>`, [{ label: "kg", cls: "primary", fn: () => importRead("kg") }, { label: "lb", fn: () => importRead("lb") }, { label: T("Cancel", "Abbrechen") }]); return; }
+    if (!r.workouts.length) { toast(T("No workouts with sets found in the file.", "In der Datei sind keine Trainings mit Sätzen.")); return; }
+    impRes = r;
+    const opts = [...EX.values()].filter((x) => !x.hidden && !x.missing).sort((a, b) => exName(a).localeCompare(exName(b), LANG));
+    const rows = r.names.map((o, k) => { const sg = window.PFTIMPORT.suggest(o.name); return `<div class="maprow"><span class="mn">${esc(o.name)}<small>${esc(pl(o.n, "workout"))}</small></span><select class="psel" data-imp="${k}" aria-label="${esc(o.name)}"><option value="">${esc(T("➕ Create new", "➕ Neu anlegen"))}</option>${opts.map((x) => `<option value="${esc(x.id)}"${x.id === sg ? " selected" : ""}>${esc(exName(x))}</option>`).join("")}</select></div>`; }).join("");
+    const df = (iso) => dateFmt.format(isoDate(iso));
+    ask(T(`Import from ${r.app === "hevy" ? "Hevy" : "Strong"}`, `Import aus ${r.app === "hevy" ? "Hevy" : "Strong"}`), `<dl class="impprev"><div><dt>${esc(T("Workouts", "Trainings"))}</dt><dd>${nf0.format(r.workouts.length)}</dd></div><div><dt>${esc(T("Period", "Zeitraum"))}</dt><dd>${esc(df(r.from))} – ${esc(df(r.to))}</dd></div><div><dt>${esc(T("Exercises", "Übungen"))}</dt><dd>${nf0.format(r.names.length)}</dd></div><div><dt>${esc(T("Not recognised", "Nicht erkannt"))}</dt><dd>${nf0.format(r.bad + r.skipped.length)} ${esc(T("rows", "Zeilen"))}</dd></div></dl>
+      ${r.skipped.length ? `<p class="hint">${esc(T(`Rows without weight/reps aren't imported (e.g. cardio): ${[...new Set(r.skipped)].slice(0, 4).join(", ")}${r.skipped.length > 4 ? " …" : ""}`, `Zeilen ohne Gewicht/Wdh. werden nicht importiert (z. B. Cardio): ${[...new Set(r.skipped)].slice(0, 4).join(", ")}${r.skipped.length > 4 ? " …" : ""}`))}</p>` : ""}
+      ${r.unknownCols.length ? `<p class="hint">${esc(T(`Unknown columns, ignored: ${r.unknownCols.join(", ")}`, `Unbekannte Spalten, ignoriert: ${r.unknownCols.join(", ")}`))}</p>` : ""}
+      <span class="label">${esc(T("Match the exercises", "Übungen zuordnen"))}</span><div class="maplist">${rows}</div>`,
+      [{ label: T("Import", "Importieren"), cls: "primary", fn: importCommit }, { label: T("Cancel", "Abbrechen") }]);
+    const map = {}; r.names.forEach((o, k) => { const el = document.querySelector(`select[data-imp="${k}"]`); map[o.name] = el ? el.value : ""; }); impRes.map = map;
+  }
+  document.addEventListener("change", (ev) => { const t = ev.target; if (t.dataset && t.dataset.imp != null && impRes) impRes.map[impRes.names[+t.dataset.imp].name] = t.value; });
+  function importCommit() {
+    if (!impRes) return;
+    const out = window.PFTIMPORT.build(impRes, impRes.map || {});
+    if (!out.sessions.length) { toast(out.dup ? T("Already imported – nothing new.", "Schon importiert – nichts Neues.") : T("Nothing to import.", "Nichts zu importieren.")); impRes = null; return; }
+    db.exercises = db.exercises.concat(out.newEx); db.sessions = db.sessions.concat(out.sessions);
+    db.settings.lastImport = { at: new Date().toISOString(), app: impRes.app, ids: out.sessions.map((x) => x.id), ex: out.newEx.map((e) => e.id) };
+    db.settings.onb = true; persist(); ver++; render(); impRes = null;
+    toast(T(`${pl(out.sessions.length, "session")} imported${out.dup ? ` · ${out.dup} already there` : ""}`, `${pl(out.sessions.length, "session")} importiert${out.dup ? ` · ${out.dup} schon da` : ""}`), { label: T("Undo", "Rückgängig"), fn: importUndo }, 10000);
+  }
+  function importUndo() {
+    const L = db.settings.lastImport; if (!L) return;
+    const ids = new Set(L.ids), ex = new Set(L.ex);
+    db.sessions = db.sessions.filter((x) => !ids.has(x.id));
+    const used = new Set(db.sessions.flatMap((x) => (x.ex || []).map((e) => e.id)));
+    db.exercises = db.exercises.filter((e) => !ex.has(e.id) || used.has(e.id));
+    db.settings.lastImport = null; persist(); ver++; render(); toast(T("Import undone", "Import rückgängig gemacht"));
+  }
+  /* 2.0 · delete everything – with a backup offer first and typing the word to confirm */
+  function askWipe() {
+    const word = T("DELETE", "LÖSCHEN");
+    ask(T("Delete all data?", "Alle Daten löschen?"), `<p>${esc(T(`All workouts, meals, weights, plans and settings on this ${deviceName} are deleted. This can't be undone.`, `Alle Trainings, Mahlzeiten, Gewichte, Pläne und Einstellungen auf diesem ${deviceName} werden gelöscht. Das lässt sich nicht rückgängig machen.`))}</p>
+      <button type="button" class="btn" data-action="export-json">${esc(T("Save a backup first", "Erst ein Backup sichern"))}</button>
+      <label class="field"><span class="hint">${esc(T(`Type ${word} to confirm`, `Zum Bestätigen ${word} eintippen`))}</span><input id="wipeWord" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>`,
+      [{ label: T("Delete everything", "Alles löschen"), cls: "danger", fn: () => { const v = (($("wipeWord") || {}).value || "").trim().toUpperCase(); if (v !== word) { toast(T(`Not deleted – please type ${word}.`, `Nicht gelöscht – bitte ${word} eintippen.`)); return; } wipeAll(); } }, { label: T("Cancel", "Abbrechen") }]);
+  }
+  async function wipeAll() {
+    draft = null; saveDraft(); stopRest(); await flushSave();
+    db = blank(); db.settings.onb = false;
+    try { for (const k of [KEY, DRAFT_KEY, REST_KEY, BACKUP_KEY, UNDO_LS, "pft.theme"]) localStorage.removeItem(k); } catch { /* ignore */ }
+    if (idb) { try { await idbDo("readwrite", (st) => st.clear()); } catch { /* ignore */ } }
+    await persist(); location.reload();
   }
 
   /* ================= Sample data ================= */
@@ -1577,7 +1947,7 @@
       ["snack", "21:30", T("250 g quark, 1 tsp honey", "250 g Magerquark, 1 TL Honig")]
     ];
     const meals = [];
-    for (let d = 6; d >= 0; d--) {
+    for (let d = 20; d >= 0; d--) {   // 2.0: three weeks + daily weight, so the calorie estimate and goal suggestion can be tried
       const date = addDays(today, -d);
       [[0, 1], [2, 3], [4], [5, 6], [7]].forEach((opts, k) => {
         if (d === 0 && k > 2) return;
@@ -1586,6 +1956,8 @@
         meals.push({ id: newId() + "m" + d + k, date, time, type, items, example: true });
       });
     }
+    { const have = new Set(db.weights.map((w) => w.date)); for (let d = 27; d >= 0; d--) { const date = addDays(today, -d); if (have.has(date) || (d % 7 === 3)) continue; db.weights.push({ date, kg: Math.round((82.6 - (27 - d) * 0.035 + (rnd() - 0.5) * 0.6) * 10) / 10, example: true }); } db.weights.sort((a, b) => a.date.localeCompare(b.date)); }
+    if (!db.settings.kGoal || !db.settings.kGoal.mode) db.settings.kGoal = { mode: "lose", pace: 0.5, asked: "" };
     // two "My meals" – the porridge with adjustable amounts
     const myMeals = [[T("Porridge", "Porridge"), "breakfast", T("80 g oats, 30 g almonds, 150 ml milk, 20 g honey, half an apple, 1 banana, 40 g peanut butter", "Haferflocken 80g, Mandeln 30g, Milch 150g, Honig 20g, halber Apfel, 1 Banane, Erdnussbutter 40g")],
       [T("Post-workout shake", "Shake nach dem Training"), "snack", T("1 scoop whey, 300 ml milk, 1 banana", "1 Messlöffel Whey, 300 ml Milch, 1 Banane")]]
@@ -1594,18 +1966,18 @@
     toast(T(`${sessions.length} sample sessions and ${meals.length} meals loaded`, `${sessions.length} Beispiel-Einheiten und ${meals.length} Mahlzeiten geladen`));
   }
   function clearExamples() {
-    db.sessions = db.sessions.filter((s) => !s.example); db.templates = db.templates.filter((t) => !t.example); db.meals = db.meals.filter((m) => !m.example); db.mealTpls = db.mealTpls.filter((m) => !m.example);
+    db.sessions = db.sessions.filter((s) => !s.example); db.templates = db.templates.filter((t) => !t.example); db.meals = db.meals.filter((m) => !m.example); db.mealTpls = db.mealTpls.filter((m) => !m.example); db.weights = db.weights.filter((w) => !w.example);
     persist(); render(); toast(T("Sample data removed", "Beispieldaten entfernt"));
   }
 
   /* ================= Toast ================= */
   let toastTimer;
-  function toast(msg, action) {
+  function toast(msg, action, ms) {
     const t = $("toast"); t.textContent = "";
-    const span = document.createElement("span"); span.textContent = msg; t.appendChild(span);
+    const span = document.createElement("span"); span.textContent = unitize(msg); t.appendChild(span);
     if (action) { const b = document.createElement("button"); b.className = "toastbtn"; b.type = "button"; b.textContent = action.label; b.addEventListener("click", () => { t.hidden = true; action.fn(); }); t.appendChild(b); }
     t.style.bottom = rest ? "calc(96px + env(safe-area-inset-bottom, 0px))" : "";
-    t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, action ? 7000 : 3000);
+    t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms || (action ? 7000 : 3000));
   }
 
   /* ================= Full-screen chart with replay ================= */
@@ -1696,6 +2068,7 @@
     if (!splashDone && !sp.hidden) { gest = { ...base, kind: "splashUp" }; return; }
     if (!splashDone) return;
     if (canBack()) {
+      if (e.target.closest(".swipe.open")) return;
       if (t.clientX <= 44) { gest = { ...base, kind: "back", edge: true }; return; }
       // in a workout and in the meal editor only from the left edge – so a swipe between the set rows never leaves by accident
       const topv = state.stack[state.stack.length - 1].v;
@@ -1778,8 +2151,23 @@
 
   /* ================= Boot: load the data (IndexedDB is asynchronous), then show the app ================= */
   let deep = "";
+  /* ===== 1.9: light / dark ===== */
+  const mqLight = (() => { try { return matchMedia("(prefers-color-scheme: light)"); } catch { return null; } })();
+  function themeNow() { const m = db.settings.theme || "auto"; return m === "light" || (m === "auto" && mqLight && mqLight.matches) ? "light" : "dark"; }
+  function applyTheme() {
+    const t = themeNow(), root = document.documentElement, was = root.dataset.theme;
+    root.dataset.theme = t;
+    try { localStorage.setItem("pft.theme", db.settings.theme || "auto"); } catch { /* ignore */ }
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", t === "light" ? "#F3F4F9" : "#07080A"));
+    document.querySelectorAll('meta[name="apple-mobile-web-app-status-bar-style"]').forEach((m) => m.setAttribute("content", t === "light" ? "default" : "black-translucent"));
+    const SB = NATIVE && capPlugin("StatusBar"); if (SB && SB.setStyle) { try { SB.setStyle({ style: t === "light" ? "LIGHT" : "DARK" }); } catch { /* ignore */ } }
+    return was !== t;
+  }
+  if (mqLight && mqLight.addEventListener) mqLight.addEventListener("change", () => { if ((db.settings.theme || "auto") === "auto" && applyTheme()) render(); });
+
   async function boot() {
     await load();
+    applyTheme();
     applyStatic();
     /* Deep links (Home Screen shortcuts): #start #live #meal #scan #weight #food #mymeals #progress #body #history #reports #cali #workouts #run #hyrox #fb #more */
     try { deep = (location.hash || "").replace(/^#/, "").toLowerCase(); } catch { deep = ""; }
@@ -1807,5 +2195,105 @@
     if (deep === "scan") openScan("meal");
     if (deep === "weight") openWeight();
     tickRest();
+    refreshUndoInfo();
+    if (!db.settings.onb && appEmpty() && !draft && !deep) setTimeout(() => { if (!db.settings.onb && appEmpty()) openOnboarding(false); }, splashDone ? 0 : 50);
   }
-  boot().catch((e) => { console.error(e); try { render(); } catch { /* ignore */ } });
+  /* ================= 2.0 · Keep the screen on during a workout (Screen Wake Lock) =================
+     Asked again when you come back to the app, released when the workout ends. Without the interface: nothing happens. */
+  let wakeLk = null, wakeAsk = false;
+  function wakeSync() {
+    if (!("wakeLock" in navigator)) return;
+    const want = !!(draft && !draft.editOf && db.settings.wake !== false && tabActive && document.visibilityState === "visible");
+    if (want && !wakeLk && !wakeAsk) {
+      wakeAsk = true;
+      navigator.wakeLock.request("screen").then((l) => { wakeLk = l; wakeAsk = false; l.addEventListener("release", () => { if (wakeLk === l) wakeLk = null; }); if (!(draft && !draft.editOf && db.settings.wake !== false)) wakeSync(); }).catch(() => { wakeAsk = false; });
+    } else if (!want && wakeLk) { const l = wakeLk; wakeLk = null; l.release().catch(() => {}); }
+  }
+  document.addEventListener("visibilitychange", () => { wakeSync(); if (document.visibilityState === "visible") checkUpdate(); });
+
+  /* ================= 2.0 · "New version – reload" =================
+     The service worker swaps in a new version in the background. The page says so and reloads only when you tap –
+     never during a workout or an open meal. */
+  let hadSW = false, newVer = false;
+  try { hadSW = !!(navigator.serviceWorker && navigator.serviceWorker.controller); } catch { /* ignore */ }
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadSW) { newVer = true; updateNotice(); } hadSW = true; });
+  function checkUpdate() { try { navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {}); } catch { /* ignore */ } }
+  function updateNotice() {
+    const el = $("updbar"); if (!el) return;
+    const busy = !!(draft && !draft.editOf) || !!(typeof mealDraft !== "undefined" && mealDraft);
+    el.hidden = !newVer || busy || !tabActive;
+  }
+
+  /* ================= 1.9.1 · Only one active tab =================
+     Two open tabs used to overwrite each other (each saves its whole state). Now one tab holds the lock "pft-active"
+     (Web Locks; BroadcastChannel as a fallback). A second tab shows a calm full-screen note and never writes.
+     "Continue here": the other tab saves what is pending, steps back, and this tab reloads fresh from storage –
+     including a running workout. Without both interfaces everything works as before. */
+  const TAB_LOCK = "pft-active", TAB_ID = Math.random().toString(36).slice(2);
+  const tabBC = (() => { try { return typeof BroadcastChannel === "function" ? new BroadcastChannel("pft-tabs") : null; } catch { return null; } })();
+  const hasLocks = (() => { try { return !!(navigator.locks && typeof navigator.locks.request === "function"); } catch { return false; } })();
+  let tabRelease = null, booted = false;
+  function showTabLock() {
+    let el = $("tabLock");
+    if (!el) return;
+    $("tabLockTitle").textContent = T("PFT is open in another tab", "PFT ist in einem anderen Tab offen");
+    $("tabLockText").textContent = T("So nothing gets overwritten, PFT works in one tab at a time. Your data is safe.", "Damit nichts überschrieben wird, arbeitet PFT immer nur in einem Tab. Deine Daten sind sicher.");
+    $("tabLockGo").textContent = T("Continue here", "Hier weitermachen");
+    el.hidden = false; document.body.classList.add("tablocked");
+  }
+  async function stepBack(save) {
+    if (!tabActive) return;
+    if (save) { try { await flushPending(); } catch { /* ignore */ } }
+    tabActive = false; clearInterval(restTimer); restTimer = 0;
+    showTabLock();
+    if (tabRelease) { const r = tabRelease; tabRelease = null; r(); }
+    if (tabBC) try { tabBC.postMessage({ t: "released", from: TAB_ID }); } catch { /* ignore */ }
+  }
+  /* hold the lock while this tab is active; a stolen lock (other tab took over the hard way) makes this tab step back */
+  function lockTab(opts) {
+    return new Promise((res) => {
+      let got = false;
+      navigator.locks.request(TAB_LOCK, opts, (lock) => {
+        if (!lock) { res(false); return undefined; }
+        got = true; res(true);
+        return new Promise((r) => { tabRelease = r; });
+      }).catch(() => { if (got) stepBack(false); else res(false); });
+    });
+  }
+  async function claimTab() {
+    if (hasLocks) { try { return await lockTab({ ifAvailable: true }); } catch { return true; } }
+    if (!tabBC) return true;
+    // fallback: ask whether another tab is active
+    return new Promise((res) => {
+      const on = (ev) => { if (ev.data && ev.data.t === "here") { tabBC.removeEventListener("message", on); res(false); } };
+      tabBC.addEventListener("message", on);
+      try { tabBC.postMessage({ t: "hello", from: TAB_ID }); } catch { res(true); }
+      setTimeout(() => { tabBC.removeEventListener("message", on); res(true); }, 350);
+    });
+  }
+  if (tabBC) tabBC.addEventListener("message", (ev) => {
+    const m = ev.data || {}; if (m.from === TAB_ID) return;
+    if (m.t === "hello" && tabActive && booted) try { tabBC.postMessage({ t: "here", from: TAB_ID }); } catch { /* ignore */ }
+    if (m.t === "takeover" && tabActive) stepBack(true);
+  });
+  async function takeOver() {
+    const btn = $("tabLockGo"); btn.disabled = true; btn.textContent = T("One moment …", "Einen Moment …");
+    if (tabBC) try { tabBC.postMessage({ t: "takeover", from: TAB_ID }); } catch { /* ignore */ }
+    if (hasLocks) {
+      // wait until the other tab has saved and let go – if it doesn't answer (asleep in the background), take the lock
+      const ac = typeof AbortController === "function" ? new AbortController() : null;
+      const free = new Promise((res) => { navigator.locks.request(TAB_LOCK, ac ? { signal: ac.signal } : {}, () => { res(true); }).catch(() => res(false)); });
+      const ok = await Promise.race([free, new Promise((r) => setTimeout(() => r(false), 2500))]);
+      if (!ok) { if (ac) ac.abort(); await new Promise((res) => { navigator.locks.request(TAB_LOCK, { steal: true }, () => { res(); }).catch(() => res()); }); }
+    } else await new Promise((res) => { const on = (ev) => { if (ev.data && ev.data.t === "released") res(); }; if (tabBC) tabBC.addEventListener("message", on); setTimeout(res, 1500); });
+    location.reload();
+  }
+  async function startApp() {
+    const el = $("tabLockGo"); if (el) el.addEventListener("click", takeOver);
+    let active = true;
+    try { active = await claimTab(); } catch { active = true; }
+    if (!active) { tabActive = false; setLocale(); showTabLock(); return; }
+    await boot(); booted = true;
+    const ub = $("updGo"); if (ub) ub.addEventListener("click", () => location.reload());
+  }
+  startApp().catch((e) => { console.error(e); try { render(); } catch { /* ignore */ } });

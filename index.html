@@ -4,22 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PFT – Personal Fitness Tracker</title>
-<meta name="theme-color" content="#070A0A">
+<script>(function () { var m = "auto", l = false; try { m = localStorage.getItem("pft.theme") || "auto"; l = m === "light" || (m === "auto" && matchMedia("(prefers-color-scheme: light)").matches); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", l ? "light" : "dark");
+  document.write('<meta name="theme-color" content="' + (l ? "#F3F4F9" : "#07080A") + '"><meta name="apple-mobile-web-app-status-bar-style" content="' + (l ? "default" : "black-translucent") + '">'); })();</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="PFT">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=0a23a787">
+<link rel="stylesheet" href="style.css?v=39f01cee">
 <script>
-window.PFT_VERSION = "1.8.1";
+window.PFT_VERSION = "2.0.0";
 if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 </script>
 </head>
 <body>
+<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false"><symbol id="pftMark" viewBox="0 0 562.75 250"><path d="M29.38 29.38H90A60.62 60.62 0 0 1 90 150.62H29.38" fill="none" stroke-width="58.75" style="stroke:var(--lg-track)"/><rect width="58.75" height="250" rx="14.1" style="fill:var(--lg-ink)"/><path d="M73.01 29.38H90A60.62 60.62 0 0 1 91.72 150.6" fill="none" stroke-width="58.75" stroke-linecap="round" style="stroke:var(--lg-volt)"/><g style="fill:var(--lg-ink)"><rect x="207.5" width="58.75" height="250" rx="14.1"/><rect x="207.5" width="125" height="58.75" rx="14.1"/><rect x="207.5" y="105" width="105" height="54.05" rx="14.1"/><rect x="433.38" y="29.38" width="58.75" height="220.62" rx="14.1"/></g><rect x="365.69" width="194.12" height="58.75" rx="14.1" style="fill:var(--lg-volt)"/></symbol></svg>
+<div class="topcover" aria-hidden="true"></div>
+<div class="tablock" id="tabLock" role="alertdialog" aria-modal="true" aria-labelledby="tabLockTitle" hidden>
+  <div class="tl-box"><h2 id="tabLockTitle">PFT is open in another tab</h2><p id="tabLockText"></p><button type="button" class="btn primary" id="tabLockGo">Continue here</button></div>
+</div>
 <div class="app" id="app"><main class="view" id="view"></main></div>
 <div class="under" id="under" aria-hidden="true" hidden></div>
 <nav class="tabbar" id="tabbar" aria-label="Main">
@@ -33,9 +39,16 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListe
 <button class="fab" id="fab" hidden><span aria-hidden="true">+</span><b id="fabText">Workout</b></button>
 <div class="backdrop" id="backdrop" hidden></div>
 
+<div class="restbig" id="restBig" role="dialog" aria-modal="true" aria-labelledby="rbLabel" hidden>
+  <button type="button" class="mbtn rb-x" data-action="rest-big" data-ta="Close|Schließen">✕</button>
+  <span class="label" id="rbLabel">Rest</span><b id="rbTime">1:30</b><p id="rbNext"></p>
+  <div class="btnrow"><button type="button" class="btn" data-action="rest-add" data-arg="-15">−15</button><button type="button" class="btn" data-action="rest-add" data-arg="15">+15</button><button type="button" class="btn primary" data-action="rest-stop" data-t="Go|Weiter">Go</button></div>
+</div>
+<div class="onb" id="onb" role="dialog" aria-modal="true" aria-label="PFT" hidden><div class="onb-in" id="onbBody"></div></div>
+<div class="updbar" id="updbar" role="status" hidden><span data-t="New version of PFT|Neue Version von PFT">New version of PFT</span><button type="button" class="btn sm primary" id="updGo" data-t="Reload|Neu laden">Reload</button></div>
 <div class="restbar" id="restbar" hidden>
   <div class="restbar-in">
-    <div class="rt"><span class="label" id="restLabel">Rest</span><b id="restTime">1:30</b><div class="rprog"><span id="restProg"></span></div></div>
+    <button type="button" class="rt" data-action="rest-big" data-ta="Big timer|Große Uhr"><span class="label" id="restLabel">Rest</span><b id="restTime">1:30</b><div class="rprog"><span id="restProg"></span></div></button>
     <div class="btnrow">
       <button type="button" class="btn sm" data-action="rest-add" data-arg="-15" data-ta="15 seconds less|15 Sekunden weniger">−15</button>
       <button type="button" class="btn sm" data-action="rest-add" data-arg="15" data-ta="15 seconds more|15 Sekunden mehr">+15</button>
@@ -221,6 +234,15 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListe
   </form>
 </div>
 
+<div class="sheet" id="askSheet" role="alertdialog" aria-modal="true" aria-labelledby="askTitle" hidden>
+  <form novalidate onsubmit="return false">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="sheethead"><h2 id="askTitle"></h2><button type="button" class="mbtn" data-close data-ta="Close|Schließen">✕</button></div>
+    <div id="askBody" class="askbody"></div>
+    <div id="askBtns" class="askbtns"></div>
+  </form>
+</div>
+
 <div class="sheet" id="wSheet" role="dialog" aria-modal="true" aria-labelledby="wTitle" hidden>
   <form id="wForm" novalidate>
     <div class="grip" aria-hidden="true"></div>
@@ -293,7 +315,8 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListe
 <div class="splash" id="splash" role="button" tabindex="0" data-ta="Continue to PFT|Weiter zu PFT">
   <img src="splash.jpg" alt="">
   <div class="splash-top">
-    <span class="splash-wm" aria-label="PFT">P<b>F</b>T</span>
+    <span class="splash-wm" role="img" aria-label="PFT"><svg class="pftlogo" viewBox="0 0 562.75 250" aria-hidden="true"><use href="#pftMark"/></svg></span>
+    <span class="lgbars splash-bars" id="splashBars"><i class="lb-t"><b></b></i><i class="lb-f"><b></b></i></span>
     <span class="splash-name claim" aria-label="Push Further Today"><i>P</i>ush <b>F</b>urther <i>T</i>oday</span>
   </div>
   <div class="splash-bottom" id="splashBottom">
@@ -302,9 +325,9 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListe
   </div>
 </div>
 
-<script src="data.js?v=238db871"></script>
-<script src="foods.js?v=82de826d"></script>
-<script src="views.js?v=ad63c71b"></script>
-<script src="app.js?v=3f7abb1c"></script>
+<script src="data.js?v=7898e83d"></script>
+<script src="foods.js?v=708a0330"></script>
+<script src="views.js?v=58c307e1"></script>
+<script src="app.js?v=521d40dc"></script>
 </body>
 </html>

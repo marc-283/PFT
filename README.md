@@ -1,6 +1,116 @@
-# PFT – Personal Fitness Tracker · v1.8.1
+# PFT – Personal Fitness Tracker · v2.0.0
 
-Fitness-App im Look von PFM: fast schwarz, **Petrol** als Hauptfarbe, **Gelb** als Akzent, Barlow-Schrift, Startbildschirm, Wisch-Gesten und Haptik. Läuft komplett offline auf dem Handy, alle Daten bleiben auf dem Gerät.
+Fitness-App im Look von PFM: **Indigo** als Hauptfarbe, **Volt-Grün** als Akzent, hell oder dunkel, Barlow-Schrift, Startbildschirm, Wisch-Gesten und Haptik. Läuft komplett offline auf dem Handy, alle Daten bleiben auf dem Gerät.
+
+## Neu in 2.0.0 – einfacher, übersichtlicher, auf Wunsch detailliert
+
+**Hochladen:** geändert sind `index.html`, `style.css`, `data.js`, `foods.js`, `views.js`, `app.js`, `pdf.js`, `sw.js`, `README.md` und `NATIVE-APP.md`. **Neu ist `import.js`** (Import aus Hevy und Strong, wird bei Bedarf geladen und offline gehalten) – unbedingt mit hochladen. Am einfachsten den ganzen Ordnerinhalt hochladen. Icons, Manifest, Schriften, Startbild und `zxing.min.js` sind unverändert.
+
+**Erster Start (nur bei einer leeren App)**
+- Drei kurze Schritte, jeder überspringbar: **Was willst du tracken?** (Gym · Calisthenics · Laufen · Hyrox · Fußball · Ernährung – Nicht-Gewähltes wird ausgeblendet, ohne Ernährung verschwindet auch der Tab Essen) · **Wie oft pro Woche?** (1–7, Vorschlag 3) · **Womit anfangen?** (fertiger Plan: Ganzkörper, Ober-/Unterkörper, Push/Pull/Beine, Calisthenics-Einstieg · eigener Plan · Daten aus anderer App · PFT-Backup laden). Wer schon Daten hat, sieht das nie automatisch – unter **Mehr → Hilfe & Über PFT → Noch einmal zeigen**.
+
+**Heute**
+- Der Hauptknopf startet direkt den nächsten Plan: **▶ Pull starten**, darunter „anderes Training“ und „Überspringen“. Vorgeschlagen wird der Plan **nach dem zuletzt trainierten**, in deiner Reihenfolge. Plan unter Training **lange drücken** → nach oben/unten oder **archivieren** (archivierte Pläne werden nicht mehr vorgeschlagen, ihre Trainings bleiben).
+- **Wochenziel** statt strenger Serie: „2 von 3“ – jede Sportart zählt, höchstens einmal pro Tag. Die Serie zählt Wochen mit erreichtem Ziel; eine Pausenwoche pro 6 Wochen bricht sie nicht, Krankheit/Urlaub lässt sich als Pause markieren.
+- **Wiedereinstieg:** nach 7+ Tagen ohne Training ein freundlicher Hinweis mit kurzer Variante des nächsten Plans (3 Übungen, je 2 Sätze).
+- Statt „Nur im Browser“: **„Auf den Home-Bildschirm legen“** mit kurzer Anleitung und dem Hinweis, vorher ein Backup zu sichern; wegtippbar.
+
+**Training**
+- **Fokus-Ansicht** (Standard an): nur die aktuelle Übung bzw. der Supersatz ist offen, die anderen sind einzeilig („Schulterdrücken · 0/3 · 23,75 kg“). Fertig → die nächste klappt auf; antippen öffnet jede.
+- **− / +** unter dem Satz, an dem du bist: Gewicht im Gewichtsschritt der Übung, Wiederholungen um 1, Haltezeit um 5 s. Tastatur nur, wenn du ins Feld tippst.
+- **Große Pausenanzeige:** Pausenleiste antippen → Restzeit groß und „Als Nächstes: Bankdrücken · Satz 3 · 82,5 kg × 7“; danach „Pause seit 0:40 vorbei“.
+- **Bildschirm anlassen** während eines Trainings (wo der Browser es kann, auf dem iPhone in der Home-Bildschirm-App ab iOS 18.4).
+- **Assistierte Klimmzüge/Dips:** bei Körpergewichts-Übungen auch „−20“ (Unterstützung). Weniger Hilfe bei gleichen Wiederholungen zählt als Steigerung.
+
+**Mehr – fünf Unterseiten**
+- **Ziele** (Wochenziel, Ernährungsziele, Kalorien ausblenden, Kalorienziel) · **Training** (Pause, Ton, RIR, Fokus-Ansicht, Bildschirm) · **App** (Sprache, Design, Einheiten, Bereiche, Haptik, Start) · **Deine Daten** · **Hilfe & Über PFT**. Oben immer: „Letztes Backup: … · Jetzt sichern“.
+
+**Essen**
+- **Von gestern:** pro Mahlzeit oder der ganze Tag mit einem Tipp, danach Mengen änderbar (mit Rückgängig).
+- **Schnell eintragen** nach Tageszeit sortiert (morgens zuerst Frühstück).
+- **Nur kcal & Eiweiß** eintragen (Restaurant) – ohne Zutaten.
+- **„Tag vollständig“** antippbar – verbessert die Kalorienschätzung und hat Vorrang vor der 50-%-Regel.
+- **Quelle** bei Lebensmitteln: „PFT-Durchschnitt“, „Open Food Facts“ oder „eigene Angabe“. Passen beim eigenen Lebensmittel die kcal nicht zu den Makros (über 20 % daneben), weist PFT vor dem Speichern darauf hin (Alkohol, Ballaststoffe, Süßungsmittel) – ein zweiter Tipp speichert trotzdem.
+- **Kalorienziel, das sich anpasst:** unter Ziele Abnehmen · Halten · Zunehmen mit Tempo. Aus der Schätzung (nur vollständige Tage) schlägt PFT höchstens einmal pro Woche ein neues Ziel vor, mit Begründung – **übernommen wird nur nach Bestätigung**. Grenzen: höchstens 20 % unter dem Bedarf, höchstens 0,7 % des Körpergewichts pro Woche, 1.200–5.000 kcal. Orientierung, keine medizinische Beratung.
+- **Kalorien ausblenden** (unter Ziele): dann zeigt PFT nur Eiweiß und Mahlzeiten.
+
+**Fortschritt → Kraft:** zuerst die Antwort („In 4 Wochen stärker bei 6 von 9 Übungen“ mit den drei größten Verbesserungen), dann die Übungen, danach Volumen-Diagramm und Kennzahlen. Erklärungen zu Tonnen und Reihenfolge hinter „?“.
+
+**Ton:** Rot nur für Fehler, Löschen und echte Warnungen; Rückgänge sind grau – in der App und im PDF. „Kurze Einheit – zählt auch“ statt rotem −90 %. Über dem Kalorienziel neutral: „320 kcal über dem Ziel“.
+
+**Import aus Hevy und Strong** (Mehr → Deine Daten → Aus anderer App importieren): CSV wählen → Vorschau (Trainings, Zeitraum, nicht erkannte Zeilen, unbekannte Spalten) → Übungen zuordnen (Vorschlag aus deutschen und englischen Namen, sonst „neu anlegen“) → importieren. Aufwärm-, Drop- und Fehlversuchssätze, RPE (→ RIR), lbs und kg, Dezimalkomma, Zeilenumbrüche in Feldern. Fehlt bei Strong die Gewichtseinheit, fragt PFT nach. **Doppelter Import verdoppelt nichts**, „Rückgängig“ entfernt den ganzen Import.
+
+**Einheiten:** kg/lb und km/mi unter Mehr → App. Gespeichert wird immer kg und km – Umschalten ändert keine Daten, 100 lb bleiben beim erneuten Öffnen 100 lb. Scheibenrechner mit lb-Scheiben (45/35/25/10/5/2,5) und 45-lb-Stange; CSV, Berichte und PDF ziehen mit.
+
+**Deine Daten:** kein Konto · keine Werbung · Daten nur auf diesem Gerät – ehrlich dazu: Suchbegriffe/Barcodes für Open Food Facts gehen an deren Server. **CSV jetzt als drei Dateien** (Training, Ernährung, Gewicht). **Alle Daten löschen** mit Backup-Angebot und Eingabe von LÖSCHEN.
+
+**Technik:** „Neue Version – neu laden“, sobald ein Update bereitliegt – nie während eines Trainings oder einer offenen Mahlzeit. Getestet mit 1.700 Trainings und 8.000 Mahlzeiten: jeder Tab-Wechsel unter 50 ms. Bedienbar bei 200 % Zoom. Beispieldaten zeigen jetzt auch Wochenziel, Fokus-Ansicht und Kalorienziel (3 Wochen Mahlzeiten und Gewichte).
+
+Backups ab 1.3 laden weiter (Format `version: 4`).
+
+## Neu in 1.9.1 – Fehler und Datensicherheit
+
+**Hochladen:** geändert sind `index.html`, `style.css`, `data.js`, `foods.js`, `views.js`, `app.js`, `pdf.js` (nur die Versionszeile), `sw.js` und `README.md` – am einfachsten wieder den ganzen Ordnerinhalt hochladen. Icons, Manifest, Schriften, Startbild und `zxing.min.js` sind unverändert; das Icon auf dem Home-Bildschirm muss nicht neu hinzugefügt werden.
+
+**Backup laden – jetzt mit Vorschau und zwei Wegen**
+- Vor dem Laden zeigt PFT, was im Backup steckt: Datum, App-Version, Trainings, Mahlzeiten, Gewichte, eigene Übungen.
+- **Alles übernehmen** ersetzt Daten *und* Einstellungen (Pause, RIR, ausgeblendete Sportarten, gelöschte Übungen, Design, Haptik, Ziele, Notizen, Gewichtsschritte, Sprache, Startverhalten). Vorausgewählt, wenn die App noch leer ist – also auf einem neuen Handy. Bisher gewannen dort die Standardwerte, die Einstellungen aus dem Backup gingen verloren.
+- **Zusammenführen** behält deine Einträge und Einstellungen und ergänzt, was fehlt (Einträge, Notizen, Namen, Gewichtsschritte, Ziele falls keine gesetzt). Vorausgewählt, wenn schon Daten da sind. Doppeltes Laden verdoppelt nichts.
+- Vor „Alles übernehmen“ legt PFT den jetzigen Stand als **Sicherheitskopie** ab: „Rückgängig“ direkt im Hinweis und 7 Tage lang unter **Mehr → Deine Daten → Vorherigen Stand wiederherstellen**.
+- Backups enthalten jetzt auch die **Sprache** (Format `version: 4`). Alte Backups ab 1.3 laden weiter; fehlt die Sprache, bleibt die aktuelle.
+- Kaputte oder fremde Datei: klare Meldung, es wird nichts verändert.
+
+**Nur ein aktiver Tab**
+- Zwei offene Tabs haben sich gegenseitig überschrieben. Jetzt arbeitet PFT immer nur in einem Tab; ein zweiter zeigt „PFT ist in einem anderen Tab offen“ mit **Hier weitermachen**. Der alte Tab speichert dann erst fertig, der neue lädt frisch – auch ein laufendes Training. Ein inaktiver Tab schreibt nie.
+
+**Essen: „mit“ wird verstanden**
+- „Brötchen mit Käse“ sind jetzt zwei Zutaten, „halbes Brötchen mit Käse“ ein halbes Brötchen + eine Scheibe Käse, „Kaffee mit Hafermilch“ Kaffee + ein Schuss (30 ml), „200 g Reis mit 150 g Hähnchen“ beides mit eigener Menge. Echte Gerichte bleiben eins („Nudeln mit Pesto“, „Müsli mit Milch“, „Hähnchen mit Reis“).
+- Kein Wort verschwindet mehr still: Ein übrig gebliebenes Lebensmittel („Brötchen Käse“) wird eine eigene Zeile, sonstige Wörter stehen klein darunter („Nicht berücksichtigt: barilla“).
+
+**Kalorienbedarf genauer**
+- Die Schätzung unter Fortschritt → Körper zählt **heute nie** mit und lässt lückenhafte Tage weg (unter 50 % des Medians). Sie zeigt eine **Spanne** und „aus 16 vollständigen Tagen“; unter 14 vollständigen Tagen steht „noch x Tage“. Auch die Ø-Kalorien in Berichten und PDF zählen nur vollständige Tage und nennen deren Zahl.
+
+**Steigerungsvorschläge passender**
+- **Gewichtsschritt pro Übung** (0,5 / 1 / 1,25 / 2 / 2,5 / 5 kg) im ⋯-Menü einer Übung. Vorgaben: Kniebeuge, Kreuzheben, RDL, Hip Thrust 5 · übrige Langhantel 2,5 · Kurzhantel 2 · Kabel/Maschine 2,5 · Seitheben 1. Latzug bekommt also +2,5 statt +5 kg.
+- Wäre der Schritt größer als 10 %, schlägt PFT erst mehr Wiederholungen vor.
+- **Nach einer Pause** ab 3 Wochen etwa 90 %, ab 8 Wochen etwa 80 % des letzten Gewichts („80 kg × 6–8 zum Reinkommen“).
+- **Dreimal ohne Fortschritt** beim gleichen Gewicht: als Option „10 % leichter und neu aufbauen“.
+- Übungskarte und Übungsseite sagen dasselbe. Ein festes Ziel „8“ zeigt „× 8“ statt „× 8–8“.
+
+**Training beenden und verwerfen**
+- Sind noch Sätze offen: „Noch 14 Sätze offen“ mit **Weiter trainieren** oder **Trotzdem beenden**. Alles abgehakt: speichert ohne Nachfrage.
+- Nach **Verwerfen** 10 Sekunden „Rückgängig“ – alle Sätze und die Startzeit kommen zurück.
+
+**Belastung: beschreiben statt vorhersagen**
+- Bei einem großen Sprung steht jetzt „deutlich mehr, als du gewohnt bist – achte darauf, wie du dich fühlst“; aus „grüner Bereich“ wird „üblicher Bereich“. „Gönn dir Ruhe“ kommt nur noch mit einem zweiten Signal (schwächere Leistung, kein Ruhetag, lange Serie). Auch im PDF.
+
+**Lesbarkeit und Bedienung**
+- Hell-Modus: Volt nur noch als Fläche, Text in dunklerem Grün; Grün/Rot für Text dunkler (mind. 4,5 : 1). Dunkel-Modus: Kürzel in den Abzeichen heller.
+- Größere Tippflächen (mind. 44 × 44 px, unsichtbar, gleiches Aussehen) für Satznummer, Abhaken, Datumspfeile, Filter-Chips, Umschalter, „Vollbild“, „Verlauf ›“, Logo-Balken, kleine Knöpfe.
+- Lange Namen mit „Beispiel“-/„PR“-Marke laufen nicht mehr über den Rand; die Marke bleibt sichtbar.
+
+## Neu in 1.9.0
+
+**Hochladen:** diesmal **den ganzen Ordnerinhalt** hochladen – geändert sind `index.html`, `style.css`, `data.js`, `foods.js` (viele neue Gerichte), `views.js`, `app.js`, `pdf.js`, `sw.js`, `manifest.webmanifest`, `README.md`, `NATIVE-APP.md` und **alle Icons** in `icons/`. Schriften, Startbild und `zxing.min.js` sind unverändert. **Neues Icon auf dem Home-Bildschirm:** iOS übernimmt es erst, wenn du PFT vom Home-Bildschirm löschst und neu hinzufügst – vorher unbedingt **Mehr → Backup sichern** (danach Backup laden).
+
+**Neues Design „Indigo + Volt“ – wieder mit der Farbformel**
+- **Indigo** (#4E64F2) ist die Hauptfarbe (Links, Diagramme, Auswahl, Kalender), **Volt** (#84F230, Indigo − 137,5°) der Akzent fürs Wichtigste (Hauptknöpfe, aktiver Tab, Rekorde, laufende Uhr). Dazu helles Indigo (#8F97CF) und dunkles Indigo (#0E1545); 60 % neutral · 30 % Indigo · 10 % Volt. Sportarten, Muskelgruppen, Mahlzeiten und Makros haben neue Farben aus derselben Formel (Eiweiß Blau, Fett Orange, Kohlenhydrate Gelb, Ernährung Mint).
+- **Hell oder Dunkel:** unter **Mehr → Darstellung** „Automatisch (wie iPhone)“, „Hell“ oder „Dunkel“. Standard ist Automatisch. Im hellen Modus bleiben die Farben, nur Hintergrund und Flächen werden hell; Statusleiste und Startfarbe passen sich beim nächsten Öffnen an.
+- **Oben nichts mehr verschwommen:** der Bereich unter der Statusleiste ist jetzt eine ruhige, feste Fläche statt Unschärfe; auch Tab-Leiste und Live-Leiste sind ohne Weichzeichner.
+
+**Neues Logo mit Live-Balken**
+- Neues App-Icon im Raster des PFM-Icons (gleiche Größen, Abstände und Strichstärke): **P · F · T** auf Indigo – das P mit Fortschrittsring, der T-Balken in Volt, darunter zwei Balken: **Volt für Training, Mint für Ernährung**.
+- In der App sind die zwei Balken **live** – auf dem Startbildschirm (sie füllen sich beim Öffnen) und oben auf „Heute“: Der Volt-Balken ist voll, sobald heute ein Training eingetragen ist (halb, solange eins läuft). Der Mint-Balken zeigt die heute gegessenen kcal gegen dein Kalorienziel (ohne Ziel: voll, sobald etwas eingetragen ist). Antippen der Balken auf „Heute“ zeigt die Werte. Das Icon auf dem Home-Bildschirm selbst kann iOS nicht live ändern – dafür ist später ein iPhone-Widget gedacht (siehe NATIVE-APP.md).
+
+**Übungen aufräumen – Wischen zum Löschen**
+- Im **Übungspool** eine Übung von rechts nach links ziehen → rechts erscheint ein roter **Löschen**-Knopf; ganz durchziehen löscht sofort. Das geht jetzt auch bei den **vorinstallierten Übungen**. Danach kurz **Rückgängig** im Hinweis.
+- Gelöschte vorinstallierte Übungen verschwinden aus Pool und Auswahl, dein **Verlauf bleibt komplett** erhalten. Unten im Pool unter **„Gelöschte Übungen“** holst du jede mit einem Tipp zurück. Eigene, nie benutzte Übungen werden ganz entfernt.
+
+**Viel mehr Gerichte und Zutaten**
+- Rund **400 neue Einträge** (jetzt über 870): Pizzen (z. B. Pizza Amatriciana, Prosciutto e Funghi, Diavola), Pasta, **Soßen** (z. B. Pilzrahmsoße, Jägersoße, Hollandaise, Pesto), deutsche, türkische, griechische, asiatische, amerikanische und spanische Küche, Frühstück, Salate, Brot, Beilagen, Gemüse, Obst, Milchprodukte, Süßes, Getränke und Sport-Snacks. Werte sind Durchschnitte typischer Rezepte pro 100 g.
+- Spezifisches gewinnt: „Pilzrahmsoße“ findet jetzt die Pilzrahmsoße statt einer allgemeinen Bratensoße, „Pizza Amatriciana“ die Amatriciana statt Margherita. Tippfehler werden weiter erkannt. Bereits gespeicherte Mahlzeiten behalten ihre kcal.
+
+Backups aus 1.3 bis 1.8 laden weiter.
 
 ## Neu in 1.8.1
 
@@ -169,7 +279,7 @@ Backups aus 1.3 bis 1.7 laden weiter.
 
 ## Auf GitHub aktualisieren
 
-Im bestehenden Repo **Add file → Upload files**, den kompletten Inhalt dieses Ordners hineinziehen – wichtig sind seit 1.4 auch `style.css`, `data.js`, `foods.js`, `views.js`, `app.js` und `zxing.min.js`, seit 1.7 auch `pdf.js`, seit 1.8 der Ordner `icons/` und `NATIVE-APP.md` – und committen (gleichnamige Dateien werden ersetzt, ältere Dateien müssen nicht gelöscht werden). GitHub Pages veröffentlicht nach ca. 1 Minute. Beim nächsten Öffnen mit Internet lädt die App die neue Version (neuer Cache-Name in `sw.js`); falls nicht sofort: App einmal komplett schließen und neu öffnen.
+Im bestehenden Repo **Add file → Upload files**, den kompletten Inhalt dieses Ordners hineinziehen – wichtig sind seit 1.4 auch `style.css`, `data.js`, `foods.js`, `views.js`, `app.js` und `zxing.min.js`, seit 1.7 auch `pdf.js`, seit 1.8 der Ordner `icons/` und `NATIVE-APP.md`, seit 2.0 `import.js` – und committen (gleichnamige Dateien werden ersetzt, ältere Dateien müssen nicht gelöscht werden). GitHub Pages veröffentlicht nach ca. 1 Minute. Beim nächsten Öffnen mit Internet lädt die App die neue Version (neuer Cache-Name in `sw.js`); falls nicht sofort: App einmal komplett schließen und neu öffnen.
 
 Erstmalig: neues *public* Repository anlegen, Dateien hochladen, **Settings → Pages → Deploy from a branch → `main` / `(root)`**.
 
