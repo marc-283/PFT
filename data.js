@@ -1,4 +1,4 @@
-/* PFT 2.0.1 – Texts (EN/DE), sports and exercises, helpers, storage (IndexedDB) and the data model. */
+/* PFT 2.1.0 – Texts (EN/DE), sports and exercises, helpers, storage (IndexedDB) and the data model. */
 "use strict";
   const VERSION = window.PFT_VERSION || "1.2.0";
 
@@ -187,11 +187,19 @@
   const cleanNotes = (o) => { const out = {}; if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) if (typeof v === "string" && v.trim()) out[k] = v.trim().slice(0, 200); return out; };
   const cleanDays = (o) => { const out = {}; if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) if (v === true && /^\d{4}-\d{2}-\d{2}$/.test(k)) out[k] = true; return out; };
   const cleanSteps = (o) => { const out = {}; if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) if ([0.5, 1, 1.25, 2, 2.5, 5].includes(+v)) out[k] = +v; return out; };
+  /* 2.0.2 · weekly goal with the week it started: [{ from: "" | Monday, goal }], oldest first. Without a history today's goal counts for all weeks so far. */
+  const cleanGoal = (v) => (Number.isInteger(+v) && +v >= 1 && +v <= 7 ? +v : 3);
+  function cleanGoalHist(h, goal) {
+    const L = (Array.isArray(h) ? h : []).filter((x) => x && (x.from === "" || /^\d{4}-\d{2}-\d{2}$/.test(x.from || "")) && Number.isInteger(+x.goal) && +x.goal >= 1 && +x.goal <= 7).map((x) => ({ from: x.from, goal: +x.goal })).sort((a, b) => a.from.localeCompare(b.from));
+    if (!L.length || L[0].from !== "") L.unshift({ from: "", goal: L.length ? L[0].goal : goal });
+    if (L[L.length - 1].goal !== goal) { const ws = weekStart(todayISO()); if (L[L.length - 1].from === ws) L[L.length - 1].goal = goal; else L.push({ from: ws, goal }); }
+    return L;
+  }
   function normDb(v) {
     const b = blank(), s = v && typeof v === "object" ? v : {}, st = s.settings && typeof s.settings === "object" ? s.settings : {};
     const byDay = new Map(); for (const w of Array.isArray(s.weights) ? s.weights.filter(validWeight) : []) byDay.set(w.date, { date: w.date, kg: Math.round(+w.kg * 10) / 10, ...(w.time ? { time: w.time } : {}), ...(w.example ? { example: true } : {}) });
     return {
-      sessions: Array.isArray(s.sessions) ? s.sessions.filter(validSession) : [],
+      sessions: Array.isArray(s.sessions) ? s.sessions.filter(validSession).map((x) => { if (x.sport !== "hyrox" || x.hx === undefined) return x; const h = cleanHx(x.hx); if (h) return { ...x, hx: h }; const { hx, ...o } = x; return o; }) : [],
       templates: Array.isArray(s.templates) ? s.templates.filter((t) => t && t.id && Array.isArray(t.items)) : [],
       exercises: Array.isArray(s.exercises) ? s.exercises.filter((e) => e && e.id && e.name) : [],
       meals: Array.isArray(s.meals) ? s.meals.filter((m) => m && m.id && /^\d{4}-\d{2}-\d{2}$/.test(m.date || "") && Array.isArray(m.items)).map((m) => ({ ...m, items: m.items.filter(Boolean).map(migItem) })) : [],
@@ -200,11 +208,12 @@
       weights: [...byDay.values()].sort((a, c) => a.date.localeCompare(c.date)),
       settings: { ...b.settings, ...st, exOver: { ...(st.exOver || {}) }, goals: { ...b.settings.goals, ...(st.goals || {}) }, hide: { ...(st.hide || {}) }, exNotes: cleanNotes(st.exNotes), rir: st.rir === true, adjView: st.adjView === "real" ? "real" : "adj", haptics: st.haptics !== false, theme: ["light", "dark"].includes(st.theme) ? st.theme : "auto", exHidden: Array.isArray(st.exHidden) ? st.exHidden.filter((x) => typeof x === "string") : [], exStep: cleanSteps(st.exStep),
         // 2.0
-        weekGoal: Number.isInteger(+st.weekGoal) && +st.weekGoal >= 1 && +st.weekGoal <= 7 ? +st.weekGoal : 3,
+        weekGoal: cleanGoal(st.weekGoal), goalHist: cleanGoalHist(st.goalHist, cleanGoal(st.weekGoal)),
         pauseWeeks: Array.isArray(st.pauseWeeks) ? st.pauseWeeks.filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)) : [],
         focus: st.focus !== false, wake: st.wake !== false, hideKcal: st.hideKcal === true,
         units: { w: st.units && st.units.w === "lb" ? "lb" : "kg", d: st.units && st.units.d === "mi" ? "mi" : "km" },
         kGoal: { mode: st.kGoal && ["lose", "keep", "gain"].includes(st.kGoal.mode) ? st.kGoal.mode : null, pace: st.kGoal && +st.kGoal.pace > 0 && +st.kGoal.pace <= 1 ? +st.kGoal.pace : 0.5, asked: st.kGoal && /^\d{4}-\d{2}-\d{2}$/.test(st.kGoal.asked || "") ? st.kGoal.asked : "" },
+        hx: cleanHxSet(st.hx), plan: cleanPlan(st.plan), body: cleanBody(st.body), kStart: +st.kStart >= 1200 && +st.kStart <= 5000 ? Math.round(+st.kStart) : null,   // 2.1
         dayDone: cleanDays(st.dayDone), onb: st.onb === true, noInstall: st.noInstall === true,
         tplNext: st.tplNext && typeof st.tplNext.id === "string" ? { id: st.tplNext.id, at: String(st.tplNext.at || "") } : null,
         lastImport: st.lastImport && Array.isArray(st.lastImport.ids) ? { at: String(st.lastImport.at || ""), app: String(st.lastImport.app || ""), ids: st.lastImport.ids.filter((x) => typeof x === "string"), ex: Array.isArray(st.lastImport.ex) ? st.lastImport.ex.filter((x) => typeof x === "string") : [] } : null }
@@ -297,7 +306,7 @@
     const pick = newerCopy(fromIdb, fromLsRaw), fromLs = pick === "ls" || pick === "merge";
     const raw = pick === "merge" ? (fromIdb && fromIdb.partial && !(fromLsRaw && fromLsRaw.partial) ? mergeRaw(fromLsRaw, fromIdb) : mergeRaw(fromIdb, fromLsRaw)) : pick === "ls" ? fromLsRaw : fromIdb;
     db = normDb(raw);
-    const d = readJSON(DRAFT_KEY); if (d && Array.isArray(d.ex) && !d.editOf) { draft = d; if (!draft.sport) draft.sport = "gym"; }
+    const d = readJSON(DRAFT_KEY); if (d && Array.isArray(d.ex) && !d.editOf) { draft = d; if (!draft.sport) draft.sport = "gym"; if (d.sim) { d.sim = cleanSim(d.sim); if (!d.sim) draft = null; } }
     const r = readJSON(REST_KEY); if (r && r.end > Date.now() - 60000) rest = r;
     buildEx(); buildFoodIndex(); unpackDb(db); ver++;
     const upgraded = upgradeMeals();
@@ -336,8 +345,9 @@
     }
     return changed;
   }
+  let saveOk = true, draftOk = true;   // 2.0.2 · did the last write really succeed? (the error card only says "saved" when it's true)
   function saveFailed() {
-    saveFails++;
+    saveFails++; saveOk = false;
     toast(T("Can't save – storage full or blocked? Make a backup under More.", "Speichern nicht möglich – Speicher voll oder blockiert? Bitte unter „Mehr“ ein Backup sichern."));
   }
   /* Writes run one after another. Every write tries IndexedDB first – also after an earlier failure, then with a fresh
@@ -349,12 +359,12 @@
     if (idb) {
       try {
         await idbPut(IDB_KEY, snap);
-        storeMode = "idb"; saveFails = 0;
+        storeMode = "idb"; saveFails = 0; saveOk = true;
         if (lsCopy) { try { localStorage.removeItem(KEY); lsCopy = false; } catch { /* ignore */ } }
         return;
       } catch { idb = null; idbRetryAt = Date.now() + 10000; }
     }
-    try { localStorage.setItem(KEY, JSON.stringify(snap)); storeMode = "ls"; lsCopy = true; saveFails = 0; } catch { saveFailed(); }
+    try { localStorage.setItem(KEY, JSON.stringify(snap)); storeMode = "ls"; lsCopy = true; saveFails = 0; saveOk = true; } catch { saveFailed(); }
   }
   let tabActive = true;   // 1.9.1 · false while PFT is open in another tab: this tab never writes
   function persist() {
@@ -366,7 +376,7 @@
   }
   const flushSave = () => saveChain;
   let draftTimer = 0;
-  function saveDraft() { clearTimeout(draftTimer); draftTimer = 0; if (!tabActive) return; try { if (draft && !draft.editOf) localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); else if (!draft) localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ } }
+  function saveDraft() { clearTimeout(draftTimer); draftTimer = 0; if (!tabActive) return; try { if (draft && !draft.editOf) localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); else if (!draft) localStorage.removeItem(DRAFT_KEY); draftOk = true; } catch { draftOk = !draft; } }
   const queueDraftSave = () => { clearTimeout(draftTimer); draftTimer = setTimeout(() => { draftTimer = 0; saveDraft(); }, 400); };
   let tplTimer = 0;
   const queuePersist = () => { clearTimeout(tplTimer); tplTimer = setTimeout(() => { tplTimer = 0; persist(); }, 400); };
@@ -459,4 +469,127 @@
     const ws = new Set(w.map((s) => +s.w || 0));
     if (ws.size === 1) { const x = [...ws][0]; return (kind === "bw" ? (x ? `${addTxt(x)} × ` : "") : `${nf.format(x)} kg × `) + w.map((s) => s.r).join(", ") + (kind === "bw" && !x ? ` ${T("reps", "Wdh.")}` : ""); }
     return w.map((s) => (kind === "bw" ? (+s.w ? `${addTxt(+s.w)}×${s.r}` : `${s.r}`) : `${nf.format(+s.w || 0)}×${s.r}`)).join(" · ");
+  }
+
+
+  /* ================= 2.1 · Hyrox: stations, weights, times – the model =================
+     session.hx = { f: format, cat: category, seg: [{ k, d (m) | n (reps), w (kg), t (s), rx (s, change after this part) }], rox: changes in total (s, when not measured one by one) }
+     A missing time is null and stays empty – it is never estimated. Sum of the parts + changes = total time of a stopped simulation. */
+  const HX = {
+    run: { en: "Run", de: "Laufen", d: 1000 },
+    ski: { en: "SkiErg", de: "SkiErg", d: 1000 }, push: { en: "Sled Push", de: "Sled Push", d: 50, w: 1 }, pull: { en: "Sled Pull", de: "Sled Pull", d: 50, w: 1 },
+    burpee: { en: "Burpee Broad Jumps", de: "Burpee Broad Jumps", d: 80 }, row: { en: "Rowing", de: "Rudern", d: 1000 }, farm: { en: "Farmers Carry", de: "Farmers Carry", d: 200, w: 2 },
+    lunge: { en: "Sandbag Lunges", de: "Sandbag Lunges", d: 100, w: 1 }, wall: { en: "Wall Balls", de: "Wall Balls", n: 100, w: 1 }
+  };
+  const HX_ST = ["ski", "push", "pull", "burpee", "row", "farm", "lunge", "wall"];
+  const HX_CAT = [["w", "Women"], ["wp", "Women Pro"], ["m", "Men"], ["mp", "Men Pro"], ["d", "Doubles"], ["r", "Relay"]];
+  /* official HYROX rulebook Singles, season 26/27 (checked December 2026). Sleds include the sled, farmers carry = per hand. */
+  const HX_W = { w: { push: 102, pull: 78, farm: 16, lunge: 10, wall: 4 }, wp: { push: 152, pull: 103, farm: 24, lunge: 20, wall: 6 }, m: { push: 152, pull: 103, farm: 24, lunge: 20, wall: 6 }, mp: { push: 202, pull: 153, farm: 32, lunge: 30, wall: 9 } };
+  const HX_F = ["full", "h1", "h2", "half", "st", "own"];   // whole race · stations 1–4 · 5–8 · everything halved · single stations · own order
+  const hxName = (k) => (HX[k] ? HX[k][LANG] : k);
+  const hxCat = (c) => (HX_CAT.find((x) => x[0] === c) || ["", ""])[1];
+  /* the parts of a format, weights from w = { push, pull, farm, lunge, wall } */
+  function hxPlan(f, w, o) {
+    o = o || {}; const W = (k) => (HX[k].w && w && +w[k] > 0 ? { w: +w[k] } : {}), st = (k, q) => ({ k, ...(HX[k].n ? { n: Math.round(HX[k].n * (q || 1)) } : { d: Math.round(HX[k].d * (q || 1)) }), ...W(k) }), run = (d) => ({ k: "run", d });
+    if (f === "own") return (o.own || []).map((s) => ({ k: s.k, ...(s.n ? { n: s.n } : { d: s.d }), ...W(s.k) }));
+    if (f === "st") return HX_ST.filter((k) => (o.st || []).includes(k)).flatMap((k) => (o.runs ? [run(1000), st(k)] : [st(k)]));
+    const list = f === "h1" ? HX_ST.slice(0, 4) : f === "h2" ? HX_ST.slice(4) : HX_ST, q = f === "half" ? 0.5 : 1;
+    return list.flatMap((k) => [run(1000 * q), st(k, q)]);
+  }
+  const hxInt = (v, max) => { const n = Math.round(+v); return v != null && v !== "" && Number.isFinite(n) && n >= 0 && n <= max ? n : null; };
+  function cleanHxSeg(s, times) {
+    if (!s || !HX[s.k]) return null;
+    const o = { k: s.k }, n = hxInt(s.n, 1000), d = hxInt(s.d, 50000), w = Number.isFinite(+s.w) && +s.w > 0 && +s.w <= 500 ? Math.round(+s.w * 100) / 100 : null;
+    if (HX[s.k].n && n > 0) o.n = n; else if (d > 0) o.d = d; else if (HX[s.k].n) o.n = HX[s.k].n; else o.d = HX[s.k].d;
+    if (w) o.w = w;
+    if (times) { const t = hxInt(s.t, 43200), rx = hxInt(s.rx, 43200); o.t = t > 0 ? t : null; if (rx != null) o.rx = rx; }
+    return o;
+  }
+  function cleanHx(h) {
+    if (!h || typeof h !== "object" || !Array.isArray(h.seg)) return null;
+    const seg = h.seg.slice(0, 60).map((s) => cleanHxSeg(s, true)).filter(Boolean), rox = hxInt(h.rox, 43200);
+    return { f: HX_F.includes(h.f) ? h.f : "own", cat: HX_CAT.some((c) => c[0] === h.cat) ? h.cat : "", seg, ...(rox != null ? { rox } : {}) };
+  }
+  /* a running simulation inside the draft: parts + the moment of every tap (taps[0] = start) */
+  function cleanSim(m) {
+    if (!m || typeof m !== "object" || !Array.isArray(m.seg)) return null;
+    const seg = m.seg.slice(0, 60).map((s) => cleanHxSeg(s, false)).filter(Boolean); if (!seg.length) return null;
+    const taps = []; for (const t of Array.isArray(m.taps) ? m.taps : []) { if (!Number.isFinite(t) || t <= 0) break; taps.push(Math.max(t, taps.length ? taps[taps.length - 1] : 0)); }
+    return { f: HX_F.includes(m.f) ? m.f : "own", cat: HX_CAT.some((c) => c[0] === m.cat) ? m.cat : "", rox: m.rox === true, seg, taps: taps.slice(0, (m.rox === true ? 2 * seg.length - 1 : seg.length) + 1), ...(["Training", "Simulation", "Wettkampf"].includes(m.kind) ? { kind: m.kind } : {}) };
+  }
+  const cleanHxW = (w) => { const o = {}; for (const k of ["push", "pull", "farm", "lunge", "wall"]) { const v = w && +w[k]; if (Number.isFinite(v) && v > 0 && v <= 500) o[k] = Math.round(v * 100) / 100; } return o; };
+  /* last choices + target time */
+  function cleanHxSet(h) {
+    h = h && typeof h === "object" ? h : {};
+    const g = h.goal && typeof h.goal === "object" ? h.goal : null, st = g && Array.isArray(g.st) && g.st.length === 8 ? g.st.map((x) => hxInt(x, 43200)) : null, T0 = g && hxInt(g.T, 43200), rx = g && hxInt(g.rx, 43200);
+    return { f: HX_F.includes(h.f) ? h.f : "full", cat: HX_CAT.some((c) => c[0] === h.cat) ? h.cat : "", rox: h.rox === true, runs: h.runs === true, w: cleanHxW(h.w), st: Array.isArray(h.st) ? HX_ST.filter((k) => h.st.includes(k)) : [],
+      own: Array.isArray(h.own) ? h.own.slice(0, 40).map((s) => cleanHxSeg(s, false)).filter(Boolean) : [], goal: st && T0 > 0 && rx != null && st.every((x) => x != null) && T0 - rx - st.reduce((a, b) => a + b, 0) > 0 ? { T: T0, st, rx } : null };
+  }
+  /* "4:32", "4.32", "432" → 272 s · "1:15:00", "11500" → 4500 s · empty → null · nonsense → NaN */
+  function parseClock(raw) {
+    const s = String(raw ?? "").trim(); if (!s) return null;
+    if (!/^[\d:.,\s]+$/.test(s)) return NaN;
+    let p = s.split(/[:.,\s]+/).filter((x) => x !== "");
+    if (p.length === 1) { const d = p[0].replace(/^0+(?=\d)/, ""); p = d.length <= 2 ? [d] : d.length <= 4 ? [d.slice(0, -2), d.slice(-2)] : [d.slice(0, -4), d.slice(-4, -2), d.slice(-2)]; }
+    if (p.length > 3) return NaN;
+    const n = p.map(Number); if (n.some((x) => !Number.isFinite(x)) || n.slice(1).some((x) => x > 59)) return NaN;
+    return n.reduce((a, x) => a * 60 + x, 0);
+  }
+
+  /* ================= 2.1 · Week plan (optional) =================
+     settings.plan = { days: [Mo…Su], wk: { ws, mv } } – day = null (rest) | { t: "tpl", id } | { t: "sport", k, kind }
+     mv belongs to one week only: original day → other day of this week, or "x" = left out. A new week starts from the plan again. */
+  function cleanDay(e) {
+    if (!e || typeof e !== "object") return null;
+    if (e.t === "tpl" && typeof e.id === "string" && e.id) return { t: "tpl", id: e.id };
+    if (e.t === "sport" && ["run", "hyrox", "fb", "other", "cali"].includes(e.k)) return { t: "sport", k: e.k, ...(SPORTS[e.k].types && SPORTS[e.k].types.includes(e.kind) ? { kind: e.kind } : {}) };
+    return null;
+  }
+  function cleanPlan(p) {
+    p = p && typeof p === "object" ? p : {}; const days = Array.isArray(p.days) ? p.days.slice(0, 7).map(cleanDay) : []; while (days.length < 7) days.push(null);
+    const wk = p.wk && typeof p.wk === "object" && /^\d{4}-\d{2}-\d{2}$/.test(p.wk.ws || "") ? p.wk : null, mv = {};
+    if (wk && wk.mv && typeof wk.mv === "object") for (let i = 0; i < 7; i++) { const v = wk.mv[i]; if (v === "x") mv[i] = "x"; else if (Number.isInteger(v) && v >= 0 && v < 7) mv[i] = v; }
+    return { days, wk: wk ? { ws: wk.ws, mv, ...(Number.isInteger(wk.seen) && wk.seen >= 0 && wk.seen < 7 ? { seen: wk.seen } : {}) } : null };
+  }
+
+  /* ---------- 2.1 · Share a plan: only name, exercises, sets, reps, level, rest, supersets ----------
+     Link = page#plan=<base64url(JSON)>. The part after # never reaches a server. Everything from outside goes through readPlanLink(). */
+  const PLAN_MAX = 12000, PLAN_EX = 40;
+  const b64u = (s) => { const by = new TextEncoder().encode(s); let o = ""; for (const c of by) o += String.fromCharCode(c); return btoa(o).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+  const unb64u = (s) => { const b = atob(s.replace(/-/g, "+").replace(/_/g, "/")), by = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) by[i] = b.charCodeAt(i); return new TextDecoder("utf-8", { fatal: true }).decode(by); };
+  const plainTxt = (v, n) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, " ").replace(/\s+/g, " ").trim().slice(0, n) : "");
+  const exRef = (id) => /^[xc]:/.test(id) && EX.has(id) && EX.get(id).base;
+  function planPayload(t) {
+    const own = [], ss = new Map(), items = t.items.slice(0, PLAN_EX).filter((it) => EX.has(it.ex)).map((it) => {
+      const x = exOf(it.ex), o = { s: clamp(Math.round(+it.sets) || 3, 1, 12) };
+      if (exRef(it.ex)) o.e = it.ex; else { let k = own.findIndex((q) => q.id === it.ex); if (k < 0) { k = own.length; own.push({ id: it.ex, n: plainTxt(exName(x), 40), g: x.group, k: x.kind, ...(x.cali ? { c: 1 } : {}) }); } o.o = k; }
+      if (it.reps) o.r = plainTxt(String(it.reps), 9); if (hasLv(x) && it.lv != null) o.l = +it.lv; if (it.rest != null) o.p = +it.rest; if (it.ss) { if (!ss.has(it.ss)) ss.set(it.ss, ss.size + 1); o.u = ss.get(it.ss); }
+      return o;
+    });
+    return { v: 1, n: plainTxt(t.name || "", 40), i: items, ...(own.length ? { x: own.map(({ id, ...q }) => q) } : {}) };
+  }
+  /* → { plan } or { err }; accepts the whole link or just the code */
+  function readPlanLink(raw) {
+    const bad = { err: "bad" }; let s = String(raw || "").trim(); if (!s) return { err: "empty" }; if (s.length > PLAN_MAX) return { err: "big" };
+    const m = s.match(/#plan=([A-Za-z0-9_-]+)/); if (m) s = m[1]; else if (!/^[A-Za-z0-9_-]{16,}$/.test(s)) return bad;
+    let d; try { d = JSON.parse(unb64u(s)); } catch { return bad; }
+    if (!d || typeof d !== "object" || d.v !== 1 || !Array.isArray(d.i) || !d.i.length || d.i.length > PLAN_EX) return d && d.v > 1 ? { err: "new" } : bad;
+    const own = (Array.isArray(d.x) ? d.x.slice(0, PLAN_EX) : []).map((q) => { const n = plainTxt(q && q.n, 40); return n && ["kg", "bw", "time"].includes(q.k) ? { n, g: GROUPS.includes(q.g) ? q.g : "Ganzkörper", k: q.k, c: q.c === 1 } : null; });
+    const items = [];
+    for (const q of d.i) {
+      if (!q || typeof q !== "object") return bad; const o = { sets: Number.isInteger(q.s) ? clamp(q.s, 1, 12) : 3 };
+      if (typeof q.e === "string") { if (!exRef(q.e)) return bad; o.ex = q.e; } else if (Number.isInteger(q.o) && own[q.o]) o.own = own[q.o]; else return bad;
+      if (typeof q.r === "string" && /^\d{1,3}(\s?[–-]\s?\d{1,3})?$/.test(q.r.trim())) o.reps = q.r.trim();
+      const x = o.ex ? exOf(o.ex) : null; if (x && hasLv(x) && Number.isInteger(q.l)) o.lv = clamp(q.l, 0, x.lv.length - 1);
+      if (Number.isInteger(q.p) && q.p >= 0 && q.p <= 900) o.rest = q.p; if (Number.isInteger(q.u) && q.u > 0 && q.u <= 40) o.ss = "p" + q.u;
+      items.push(o);
+    }
+    return { plan: { name: plainTxt(d.n, 40) || T("Shared plan", "Geteilter Plan"), items } };
+  }
+  const keyName = (s) => fold(s).replace(/[^a-z0-9]+/g, " ").trim();
+
+  /* 2.1 · only for the calorie starting value, only stored after "use as goal": height, year of birth, sex (optional), activity */
+  function cleanBody(b) {
+    if (!b || typeof b !== "object") return null; const h = Math.round(+b.h), by = Math.round(+b.by), y = new Date().getFullYear();
+    return h >= 120 && h <= 230 && by >= y - 101 && by <= y - 18 ? { h, by, sex: b.sex === "m" || b.sex === "f" ? b.sex : "", pal: [1.4, 1.6, 1.8, 2].includes(+b.pal) ? +b.pal : 1.6 } : null;
   }

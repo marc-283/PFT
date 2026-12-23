@@ -14,10 +14,59 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=b2b6c7f8">
+<link rel="stylesheet" href="style.css?v=9c15d964">
 <script>
-window.PFT_VERSION = "2.0.1";
-if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+window.PFT_VERSION = "2.1.0"; window.PFT_BUILD = "866d77eb";
+/* registered here, not in app.js: even if the app fails to start, the next version still arrives */
+if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+/* Safety net for the start: if a script is broken or missing, app.js can't show anything – this little page can.
+   It reloads with fresh files and can hand out a backup straight from the storage. After the start app.js takes over. */
+window.PFT_ERRS = [];
+(function () {
+  function add(m) { if (PFT_ERRS.length < 20) PFT_ERRS.push(String(m)); }
+  addEventListener("error", function (e) { if (e && e.message) add(e.message); else if (e && e.target && e.target.tagName === "SCRIPT") add("missing: " + String(e.target.src).split("/").pop()); }, true);
+  addEventListener("unhandledrejection", function (e) { add((e.reason && e.reason.message) || e.reason); });
+  function $(id) { return document.getElementById(id); }
+  function de() { var l = null; try { l = localStorage.getItem("pft.lang"); } catch (e) {} return l ? l === "de" : /^de/i.test(navigator.language || ""); }
+  function stored(cb) {
+    var ls = null; try { ls = JSON.parse(localStorage.getItem("pft.data.v1") || "null"); } catch (e) {}
+    try {
+      var r = indexedDB.open("pft", 1);
+      r.onupgradeneeded = function () { try { r.result.createObjectStore("kv"); } catch (e) {} };
+      r.onerror = function () { cb(ls); };
+      r.onsuccess = function () { try { var q = r.result.transaction("kv").objectStore("kv").get("data"); q.onsuccess = function () { cb(q.result || ls); r.result.close(); }; q.onerror = function () { cb(ls); }; } catch (e) { cb(ls); } };
+    } catch (e) { cb(ls); }
+  }
+  function backup() {
+    stored(function (d) {
+      var g = de();
+      if (!d) { $("oopsText").textContent = g ? "Auf diesem Gerät ist nichts gespeichert." : "Nothing is stored on this device."; return; }
+      var day = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10), name = "pft-backup-" + day + ".json";
+      var f = new File([JSON.stringify({ app: "pft", version: 4, appVersion: window.PFT_VERSION, exportedAt: new Date().toISOString(), data: d })], name, { type: "application/json" });
+      function dl() { var u = URL.createObjectURL(f), a = document.createElement("a"); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); }
+      if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: name }).catch(function (e) { if (!e || e.name !== "AbortError") dl(); }); else dl();
+    });
+  }
+  /* broken files in the offline cache: with a connection fetch everything new, otherwise just try again */
+  function again() {
+    var go = function () { location.reload(); };
+    if (!navigator.onLine || !window.caches) return go();
+    fetch("index.html?x=" + Date.now(), { cache: "no-store" }).then(function (r) {
+      if (!r.ok) return go();
+      return caches.keys().then(function (k) { return Promise.all(k.filter(function (n) { return n.indexOf("pft-") === 0; }).map(function (n) { return caches.delete(n); })); })
+        .then(function () { return navigator.serviceWorker ? navigator.serviceWorker.getRegistration() : null; }).then(function (g) { return g ? g.unregister() : null; }).then(go);
+    }).catch(go);
+  }
+  function show() {
+    if (window.PFT_UP || !PFT_ERRS.length || !$("oops")) return;
+    var g = de(), sp = $("splash"); if (sp) sp.hidden = true;
+    $("oopsTitle").textContent = g ? "PFT konnte nicht starten" : "PFT couldn't start";
+    $("oopsText").textContent = g ? "Deine Daten liegen weiter auf diesem Gerät. Lade neu – hilft das nicht, sichere zuerst ein Backup." : "Your data is still on this device. Reload – if that doesn't help, save a backup first.";
+    $("oopsGo").textContent = g ? "Neu laden" : "Reload"; $("oopsBk").textContent = g ? "Backup sichern" : "Save a backup"; $("oopsX").hidden = true;
+    $("oopsGo").onclick = again; $("oopsBk").onclick = backup; $("oops").hidden = false;
+  }
+  addEventListener("load", function () { setTimeout(show, 3000); });
+})();
 </script>
 </head>
 <body>
@@ -130,6 +179,7 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListe
         <div class="field" id="actSWrap"><input id="actS" inputmode="numeric" autocomplete="off" placeholder="0" data-ta="Seconds|Sekunden"><span class="hint" data-t="sec|Sek.">sec</span></div>
       </div></div>
     <div class="preview" id="actPreview" aria-live="polite" hidden></div>
+    <div id="actHx" hidden></div>
     <div class="field" id="actTypeWrap"><span class="label" id="actTypeLabel" data-t="Type|Art">Type</span><div class="chips" id="actType" role="radiogroup" aria-labelledby="actTypeLabel"></div></div>
     <div class="two" id="actGoalsWrap" hidden>
       <div class="field"><label class="label" for="actGoals" data-t="Goals|Tore">Goals</label><input id="actGoals" inputmode="numeric" autocomplete="off" placeholder="0"></div>
@@ -234,6 +284,14 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListe
   </form>
 </div>
 
+<div class="sheet" id="planSheet" role="dialog" aria-modal="true" aria-labelledby="planTitle" hidden>
+  <form id="planForm" novalidate>
+    <div class="grip" aria-hidden="true"></div>
+    <div class="sheethead"><h2 id="planTitle"></h2><button type="button" class="mbtn" data-close data-ta="Close|Schließen">✕</button></div>
+    <div id="planBody"></div>
+  </form>
+</div>
+
 <div class="sheet" id="askSheet" role="alertdialog" aria-modal="true" aria-labelledby="askTitle" hidden>
   <form novalidate onsubmit="return false">
     <div class="grip" aria-hidden="true"></div>
@@ -312,8 +370,14 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListe
 
 <div class="toast" id="toast" role="status" hidden></div>
 
+<div class="oops" id="oops" role="alertdialog" aria-modal="true" aria-labelledby="oopsTitle" aria-describedby="oopsText" hidden>
+  <div class="oops-box"><h2 id="oopsTitle"></h2><p id="oopsText"></p>
+    <div class="oops-btns"><button type="button" class="btn primary" id="oopsGo"></button><button type="button" class="btn" id="oopsBk"></button></div>
+    <button type="button" class="linkbtn" id="oopsX"></button></div>
+</div>
+
 <div class="splash" id="splash" role="button" tabindex="0" data-ta="Continue to PFT|Weiter zu PFT">
-  <img src="splash.jpg" alt="">
+  <img src="splash.jpg?v=be78e36b" alt="">
   <div class="splash-top">
     <span class="splash-wm" role="img" aria-label="PFT"><svg class="pftlogo" viewBox="0 0 562.75 250" aria-hidden="true"><use href="#pftMark"/></svg></span>
     <span class="lgbars splash-bars" id="splashBars"><i class="lb-t"><b></b></i><i class="lb-f"><b></b></i></span>
@@ -325,9 +389,9 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListe
   </div>
 </div>
 
-<script src="data.js?v=6db1b2cd"></script>
-<script src="foods.js?v=907edae6"></script>
-<script src="views.js?v=3827b8ee"></script>
-<script src="app.js?v=907ca269"></script>
+<script src="data.js?v=a02b2a71"></script>
+<script src="foods.js?v=427ae279"></script>
+<script src="views.js?v=3522776a"></script>
+<script src="app.js?v=90441473"></script>
 </body>
 </html>

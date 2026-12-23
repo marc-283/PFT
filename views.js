@@ -1,4 +1,4 @@
-/* PFT 2.0.1 – Charts and all screens. */
+/* PFT 2.1.0 – Charts and all screens. */
 "use strict";
   /* ================= Derived data (rebuilt when data changes) ================= */
   let memo = { ver: -1 };
@@ -211,7 +211,7 @@
   const viewLabel = (e) => ({
     hub: T("Today", "Heute"), train: "Training", prog: T("Progress", "Fortschritt"), body: T("Body", "Körper"), live: T("Workout", "Training"), session: T("Workout", "Training"), history: T("History", "Verlauf"), progress: T("Progress", "Fortschritt"),
     exercise: T("Exercise", "Übung"), workouts: "Workouts", tpl: "Workout", settings: T("More", "Mehr"), exlist: T("Exercises", "Übungen"),
-    sport: e && SPORTS[e.p] ? sportName(e.p) : "", cali: "Calisthenics", food: T("Nutrition", "Ernährung"), meal: T("Meal", "Mahlzeit"), foods: T("Foods", "Lebensmittel"), mymeals: T("My meals", "Meine Mahlzeiten"), reports: T("Reports", "Berichte"), report: T("Report", "Bericht")
+    sport: e && SPORTS[e.p] ? sportName(e.p) : "", hx: "Hyrox", week: T("Week plan", "Wochenplan"), hxset: "Simulation", hxgoal: T("Target time", "Zielzeit"), cali: "Calisthenics", food: T("Nutrition", "Ernährung"), meal: T("Meal", "Mahlzeit"), foods: T("Foods", "Lebensmittel"), mymeals: T("My meals", "Meine Mahlzeiten"), reports: T("Reports", "Berichte"), report: T("Report", "Bericht")
   }[e && e.v] || T("Back", "Zurück"));
   const backBar = (label) => { if (state.stack.length < 2 && !label) return ""; const prev = state.stack[state.stack.length - 2]; const t = label || (prev ? viewLabel(prev) : T("Menu", "Menü")); return `<button class="backbtn" data-action="back"><span aria-hidden="true">‹</span>${esc(t)}</button>`; };
   const ICON_TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.8c0-.4.4-.8.8-.8h4.4c.4 0 .8.4.8.8V7M6.5 7l.9 12.2c.1.9.8 1.8 1.8 1.8h5.6c1 0 1.7-.9 1.8-1.8L17.5 7M10 11v6M14 11v6"/></svg>';
@@ -221,15 +221,16 @@
   function sessionLine(s) {
     if (isLift(s)) { const t = sessionTot(s); return { t1: esc(s.name || T("Workout", "Training")), t2: `${durTxt(s.dur)} · ${pl((s.ex || []).length, "exercise")}${t.vol ? ` · ${tons(t.vol)}` : ` · ${pl(t.sets, "set")}`}` }; }
     const bits = [];
-    if (s.sport === "run") { bits.push(clock(s.dur)); if (s.dist) bits.push(paceTxt(s.dur / s.dist)); return { t1: `${esc(s.kind ? typeName(s.kind) : T("Run", "Lauf"))} · ${nf.format(s.dist || 0)} km`, t2: bits.join(" · ") }; }
-    bits.push(durTxt(s.dur)); if (s.dist) bits.push(`${nf.format(s.dist)} km`);
+    if (s.sport === "run") { if (s.dur) bits.push(clock(s.dur)); if (s.dist && s.dur) bits.push(paceTxt(s.dur / s.dist)); return { t1: `${esc(s.kind ? typeName(s.kind) : T("Run", "Lauf"))}${s.dist ? ` · ${nf.format(s.dist)} km` : ""}`, t2: bits.join(" · ") }; }
+    if (hasHx(s)) { const q = hxStats(s.hx); bits.push(clock(s.dur)); if (q.runN && q.runT === q.runN && q.stN) bits.push(`${T("running", "Laufen")} ${clock(q.run)}`); if (s.hx.f !== "full") bits.push(s.hx.seg.length === 1 ? hxName(s.hx.seg[0].k) : hxFmt(s.hx.f)); }
+    else { bits.push(durTxt(s.dur)); if (s.dist) bits.push(`${nf.format(s.dist)} km`); }
     if (s.sport === "fb" && (s.goals || s.assists)) bits.push([s.goals ? pl(s.goals, "goal") : "", s.assists ? pl(s.assists, "assist") : ""].filter(Boolean).join(", "));
     if (s.rpe) bits.push(`RPE ${s.rpe}`);
     return { t1: s.sport === "other" ? esc(s.name || sportName("other")) : `${esc(sportName(s.sport))}${s.kind ? ` · ${esc(typeName(s.kind))}` : ""}`, t2: bits.join(" · ") };
   }
   function sessionRow(s, withDate) {
     const l = sessionLine(s), prs = isLift(s) ? (derived().prs.get(s.id) || []).length : 0;
-    const action = isLift(s) ? "session" : "act";
+    const action = isLift(s) ? "session" : hasHx(s) ? "hx" : "act";
     return `<button class="row" data-action="${action}" data-arg="${esc(s.id)}">${badgeSport(s.sport)}<span class="main"><span class="t1 t1f"><span class="tx">${l.t1}</span>${prs ? `<span class="tag attn">${prs} PR</span>` : ""}${s.example ? `<span class="tag">${esc(T("Sample", "Beispiel"))}</span>` : ""}</span><span class="t2">${withDate ? `${esc(dayTxt(s.date))} · ` : ""}${l.t2}</span></span><span class="val"></span><span class="chev" aria-hidden="true">›</span></button>`;
   }
   function monthGroups(list, max) {
@@ -429,6 +430,7 @@
       const ls = s.wu ? lastA[na++] : lastW[nw++], match = !!ls;
       let w = match ? fmtIn(dispW(ls.w)) : pw, r = match ? fmtIn(ls.r) : pr || (tr && !s.wu && x.kind !== "time" ? tr[0] : ""), t = match ? fmtIn(ls.t) : pt || (tr && x.kind === "time" ? tr[0] : "");
       if (x.kind === "bw" && (w === "0" || w === "")) w = "";
+      if (s.wu && s.sug) { w = s.sug.w; r = s.sug.r; }   // 2.1 · suggested warm-up set
       out.push({ w, r, t, prev: ls ? setTxt(ls, x.kind) : "–" });
       if (!s.wu) { pw = s.w !== "" ? s.w : w; pr = s.r !== "" ? s.r : r; pt = s.t !== "" ? s.t : t; }
     });
@@ -472,7 +474,7 @@
       const rirPick = rir && state.rirOpen === `${i}:${j}` ? `<div class="rirpick" role="group" aria-label="${esc(T("Reps in reserve", "Wiederholungen in Reserve"))}"><span class="label">RIR</span>${[0, 1, 2, 3, 4].map((v) => `<button type="button" data-action="rir-pick" data-arg="${i}:${j}:${v}" aria-pressed="${s.rir === v}">${v}</button>`).join("")}<button type="button" data-action="rir-pick" data-arg="${i}:${j}:x" aria-label="${esc(T("No RIR", "Kein RIR"))}">–</button></div>` : "";
       return `<div class="setgrid setrow${s.done ? " done" : ""}${tm ? " tm" : ""}${s.drop ? " drop" : ""}${rir ? " rir" : ""}">
         <button type="button" class="setno${s.wu ? " wu" : ""}${s.drop ? " dr" : ""}" data-action="set-wu" data-arg="${i}:${j}" aria-label="${esc(T(`Set ${label} – tap: warm-up / drop set / normal`, `Satz ${label} – antippen: Aufwärmsatz / Dropsatz / normal`))}">${label}</button>
-        <span class="prev">${esc(rir ? p.prev.replace(/ kg × /, "×").replace(/ Wdh\.| reps/, "") : p.prev)}</span>
+        ${s.wu && s.sug && !s.done ? `<button type="button" class="wux" data-action="set-x" data-arg="${i}:${j}" aria-label="${esc(T("Remove this warm-up set", "Diesen Aufwärmsatz entfernen"))}">✕ <span>${esc(T("Warm-up", "Aufwärmen"))}</span></button>` : `<span class="prev">${esc(rir ? p.prev.replace(/ kg × /, "×").replace(/ Wdh\.| reps/, "") : p.prev)}</span>`}
         ${tm ? `<input class="sin" id="${id}-t" data-i="${i}" data-j="${j}" data-f="t" inputmode="numeric" autocomplete="off" placeholder="${esc(p.t)}" value="${esc(s.t)}" aria-label="${esc(T("Seconds", "Sekunden"))}">`
           : `<input class="sin" id="${id}-w" data-i="${i}" data-j="${j}" data-f="w" inputmode="${x.kind === "bw" ? "text" : "decimal"}" autocomplete="off" placeholder="${esc(p.w || (x.kind === "bw" ? "0" : ""))}" value="${esc(s.w)}" aria-label="${esc(x.kind === "bw" ? T("Added weight in kg – negative for assistance, e.g. -20", "Zusatzgewicht in kg – negativ für Unterstützung, z. B. -20") : T(`Weight in ${uW()}`, `Gewicht in ${uW()}`))}"><input class="sin" id="${id}-r" data-i="${i}" data-j="${j}" data-f="r" inputmode="numeric" autocomplete="off" placeholder="${esc(p.r)}" value="${esc(s.r)}" aria-label="${esc(T("Reps", "Wiederholungen"))}">`}
         ${rir ? `<button type="button" class="rirchip${s.rir != null ? " on" : ""}" data-action="set-rir" data-arg="${i}:${j}" aria-label="${esc(T(`RIR for set ${label}`, `RIR für Satz ${label}`))}">${s.rir != null ? s.rir : "RIR"}</button>` : ""}
@@ -525,7 +527,9 @@
   const repTxt = (lo, hi) => (lo && hi && lo !== hi ? `${lo}–${hi}` : `${hi || lo}`);
   /* one source for the card in the workout ("Heute: …") and the tip on the exercise page.
      last = the previous entry of this exercise, tr = rep target ("6–8", "8"), on = the date you train */
-  function kgPlan(x, last, tr, on) {
+  /* 2.0.2 · a training break is 3 weeks without any strength training – not one exercise you haven't done for a while */
+  function lastLiftBefore(on, skip) { for (const s of derived().desc) if (s.date <= on && isLift(s) && s.id !== skip) return s.date; return null; }
+  function kgPlan(x, last, tr, on, skip) {
     const work = workSets(last.e, "kg"); if (!work.length) return null;
     const w = Math.max(...work.map((q) => +q.w || 0)); if (!(w > 0)) return null;
     const top = work.filter((q) => (+q.w || 0) === w), reps = top.map((q) => +q.r), minR = Math.min(...reps);
@@ -536,12 +540,25 @@
     const off = Math.abs(wd * 4 - Math.round(wd * 4)) > 0.02;
     if (off) wd = Math.max(st, Math.round(wd / st) * st);
     const wH = off ? K(wd) : w, wM = Math.min(w, wH);
-    // back after a break: ~90 % after 3 weeks, ~80 % after 8 weeks – rounded down to the step
-    if (gap >= 21) {
+    const day = on || todayISO(), ll = gap >= 21 ? lastLiftBefore(day, skip) : null, brk = ll ? daysBetween(ll, day) : gap;
+    // back after a training break: ~90 % after 3 weeks, ~80 % after 8 weeks – rounded down to the step
+    if (gap >= 21 && brk >= 21) {
       const f = gap >= 56 ? 0.8 : 0.9, nw = K(roundStep(wd * f, st));
       return { kind: "back", w: nw, html: T(`<b>${esc(kg(nw))} × ${repTxt(loR, hiR)}</b> – easing back in`, `<b>${esc(kg(nw))} × ${repTxt(loR, hiR)}</b> zum Reinkommen`),
-        tip: T(`After the break (${pl(Math.round(gap / 7), "week")}): <b>${esc(kg(nw))} × ${repTxt(loR, hiR)}</b> to ease back in – about ${Math.round(f * 100)} % of last time (${esc(kg(w))}).`, `Nach der Pause (${pl(Math.round(gap / 7), "week")}): <b>${esc(kg(nw))} × ${repTxt(loR, hiR)}</b> zum Reinkommen – etwa ${Math.round(f * 100)} % vom letzten Mal (${esc(kg(w))}).`),
+        tip: T(`After the break (${pl(Math.round(brk / 7), "week")}): <b>${esc(kg(nw))} × ${repTxt(loR, hiR)}</b> to ease back in – about ${Math.round(f * 100)} % of last time (${esc(kg(w))}).`, `Nach der Pause (${pl(Math.round(brk / 7), "week")}): <b>${esc(kg(nw))} × ${repTxt(loR, hiR)}</b> zum Reinkommen – etwa ${Math.round(f * 100)} % vom letzten Mal (${esc(kg(w))}).`),
         met: (e2) => workSets(e2, "kg").some((q) => (+q.w || 0) >= nw && +q.r >= lo) };
+    }
+    // you kept training, only this exercise is a while ago: 3–8 weeks the same as last time, after 8 weeks a little less
+    if (gap >= 56) {
+      const nw = K(roundStep(wd * 0.9, st));
+      return { kind: "rusty", w: nw, html: T(`<b>${esc(kg(nw))} × ${repTxt(loR, hiR)}</b> – not done for a while`, `<b>${esc(kg(nw))} × ${repTxt(loR, hiR)}</b> – länger nicht gemacht`),
+        tip: T(`Not done for ${pl(Math.round(gap / 7), "week")}: <b>${esc(kg(nw))} × ${repTxt(loR, hiR)}</b> – about 90 % of last time (${esc(kg(w))}).`, `Seit ${Math.round(gap / 7)} Wochen nicht gemacht: <b>${esc(kg(nw))} × ${repTxt(loR, hiR)}</b> – etwa 90 % vom letzten Mal (${esc(kg(w))}).`),
+        met: (e2) => workSets(e2, "kg").some((q) => (+q.w || 0) >= nw && +q.r >= lo) };
+    }
+    if (gap >= 21) {
+      return { kind: "hold", w: wH, html: T(`<b>${esc(kg(wH))} × ${reps.join(" · ")}</b> – not done for a while, same as last time`, `<b>${esc(kg(wH))} × ${reps.join(" · ")}</b> – länger nicht gemacht, erst mal wie beim letzten Mal`),
+        tip: T(`Not done for ${pl(Math.round(gap / 7), "week")} – first the same as last time: <b>${esc(kg(wH))} × ${reps.join(", ")}</b>.`, `Seit ${Math.round(gap / 7)} Wochen nicht gemacht – erst mal wie beim letzten Mal: <b>${esc(kg(wH))} × ${reps.join(", ")}</b>.`),
+        met: (e2) => workSets(e2, "kg").some((q) => (+q.w || 0) >= wM && +q.r >= minR) };
     }
     // three workouts in a row at this weight without more reps → offer a lighter restart (an option, not a must)
     const H = (derived().byEx.get(x.id) || []).filter((h) => h.s.date <= last.s.date).slice(-3);
@@ -566,7 +583,7 @@
       tip: T(`Last time ${esc(kg(w))} × ${reps.join(", ")}. Next time: same weight, <b>one more rep</b> per set – up to ${hiR}, then ${esc(kg(K(wd + st)))}.`, `Letztes Mal ${esc(kg(w))} × ${reps.join(", ")}. Nächstes Mal: gleiches Gewicht, <b>eine Wiederholung mehr</b> pro Satz – bis ${hiR} Wdh., dann ${esc(kg(K(wd + st)))}.`) + esc(stallTxt),
       met: (e2) => { const got = workSets(e2, "kg").filter((q) => (+q.w || 0) >= wM).map((q) => +q.r).sort((p, q) => q - p); return want.every((r, k) => got[k] >= r); } };
   }
-  function goalOf(e, x, last) {
+  function goalOf(e, x, last, on, skip) {
     if (!last) return null;
     const work = workSets(last.e, x.kind); if (!work.length) return null;
     const lv = hasLv(x) ? lvKey(x, e.lv) : null, sameLv = !hasLv(x) || last.e.lv == null || lvKey(x, last.e.lv) === lv;
@@ -583,7 +600,7 @@
       return { html: hasLv(x) && lv < x.lv.length - 1 && best >= 8 ? T(`<b>${best + 1} reps</b> – or try <b>${esc(lvName(x, lv + 1))}</b>`, `<b>${best + 1} Wdh.</b> – oder <b>${esc(lvName(x, lv + 1))}</b> probieren`) : add < 0 ? T(`<b>${addTxt(add)} × ${best + 1} reps</b> – or ${addTxt(Math.min(0, add + 5))} × ${best}`, `<b>${addTxt(add)} × ${best + 1} Wdh.</b> – oder ${addTxt(Math.min(0, add + 5))} × ${best}`) : T(`<b>${add ? `${addTxt(add)} × ` : ""}${best + 1} reps</b> in your best set`, `<b>${add ? `${addTxt(add)} × ` : ""}${best + 1} Wdh.</b> im besten Satz`),
         met: (e2) => lvUp(e2) || workSets(e2, "bw").some((q) => +q.r >= best + 1 && (+q.w || 0) >= add) };
     }
-    return kgPlan(x, last, e.tr || last.e.tr, (draft && !draft.editOf && draft.date) || todayISO());
+    return kgPlan(x, last, e.tr || last.e.tr, on || (draft && !draft.editOf && draft.date) || todayISO(), skip);
   }
   const todayGoal = (e, x, last) => { const g = goalOf(e, x, last); return g ? g.html : ""; };
   function draftTotals(d) {
@@ -593,6 +610,7 @@
   }
   function viewLive() {
     const d = draft;
+    if (d && d.sim) return viewSim(d);   // 2.1 · Hyrox stopwatch
     if (!d) return `${backBar()}${emptyBox(T("No workout running", "Kein Training aktiv"), esc(T("Start a new one from the menu.", "Starte ein neues Training im Menü.")), `<button class="btn primary" data-action="start">${esc(T("Start workout", "Training starten"))}</button>`)}`;
     const edit = !!d.editOf, t = draftTotals(d), armed = state.armed === "discard";
     const ph = autoName(d.ex, d.sport);
@@ -665,7 +683,7 @@
     const a = sessionTot(s), b = sessionTot(p), cs = dayMonth.format(isoDate(p.date));
     let gN = 0, gY = 0;
     for (const e of s.ex || []) {
-      const x = exOf(e.id), g = goalOf(e, x, lastFor(e.id, { editOf: s.id, date: s.date }, e.lv));
+      const x = exOf(e.id), g = goalOf(e, x, lastFor(e.id, { editOf: s.id, date: s.date }, e.lv), s.date, s.id);
       if (g && g.met) { gY++; if (g.met(e)) gN++; }
     }
     return `<section class="card cmpcard"><span class="label">${esc(T("Compared with last time", "Im Vergleich zum letzten Mal"))}</span>
@@ -976,7 +994,7 @@
       <section class="sec">${rows || `<p class="hint">${esc(T("Still empty. Add exercises in the order you train them.", "Noch leer. Füge die Übungen in der Reihenfolge hinzu, in der du sie trainierst."))}</p>`}</section>
       <button class="addex" data-action="pick-open" data-arg="tpl:${esc(t.id)}">+ ${esc(T("Add exercise", "Übung hinzufügen"))}</button>
       <p class="hint">${esc(T("A rep range (e.g. 8–12) enables the “Next goal” tip: once you hit the top of the range in all sets, PFT suggests more weight.", "Wdh. als Spanne (z. B. 8–12) aktiviert den Tipp „Nächstes Ziel\": Schaffst du in allen Sätzen die obere Grenze, schlägt PFT mehr Gewicht vor."))}</p>
-      <div class="btnrow"><button class="btn" data-action="tpl-dup" data-arg="${esc(t.id)}">${esc(T("Duplicate", "Duplizieren"))}</button><button class="btn danger${armed ? " armed" : ""}" data-action="tpl-del" data-arg="${esc(t.id)}">${esc(armed ? T("Really delete?", "Wirklich löschen?") : T("Delete workout", "Workout löschen"))}</button></div>`;
+      <div class="btnrow">${t.items.length ? `<button class="btn" data-action="plan-share" data-arg="${esc(t.id)}">${esc(T("Share", "Teilen"))}</button>` : ""}<button class="btn" data-action="tpl-dup" data-arg="${esc(t.id)}">${esc(T("Duplicate", "Duplizieren"))}</button><button class="btn danger${armed ? " armed" : ""}" data-action="tpl-del" data-arg="${esc(t.id)}">${esc(armed ? T("Really delete?", "Wirklich löschen?") : T("Delete workout", "Workout löschen"))}</button></div>`;
   }
 
   /* ---------- Other sports ---------- */
@@ -1027,9 +1045,9 @@
       const pb = (k, lab) => { const c = list.filter((s) => s.dist >= k * 0.98 && s.dist <= k * 1.05 && s.dur).reduce((a, s) => (!a || s.dur / s.dist < a.dur / a.dist ? s : a), null); return c ? recLine(lab, `${clock((c.dur / c.dist) * k)}`, c.date) : ""; };
       recs = (longest ? recLine(T("Longest run", "Längster Lauf"), `${nf.format(longest.dist)} km`, longest.date) : "") + (fast ? recLine(T("Fastest pace (3 km+)", "Schnellste Pace (ab 3 km)"), paceTxt(fast.dur / fast.dist), fast.date) : "") + pb(5, T("Best 5 km", "Bestzeit 5 km")) + pb(10, T("Best 10 km", "Bestzeit 10 km")) + pb(21.0975, T("Best half marathon", "Bestzeit Halbmarathon")) + (bestW ? recLine(T("Most km in a week", "Meiste km in einer Woche"), `${nf1.format(bestW[1])} km`, bestW[0]) : "");
     } else if (sp === "hyrox") {
-      const races = list.filter((s) => s.kind === "Wettkampf" || s.kind === "Simulation"), best = races.reduce((a, s) => (!a || s.dur < a.dur ? s : a), null);
+      const races = list.filter((s) => s.kind === "Wettkampf" || s.kind === "Simulation"), best = races.filter((s) => !hasHx(s) || (s.hx.f === "full" && hxStats(s.hx).full)).reduce((a, s) => (!a || s.dur < a.dur ? s : a), null);
       stats = st3([T("Sessions", "Einheiten"), String(inR.length)], [T("Time", "Zeit"), durTxt(inR.reduce((a, s) => a + s.dur, 0))], [T("Races/sims", "Rennen/Sim."), String(inR.filter((s) => races.includes(s)).length)]);
-      recs = best ? recLine(`${T("Best time", "Beste Zeit")} (${typeName(best.kind)})`, clock(best.dur), best.date) : "";
+      recs = (best ? recLine(`${T("Best time", "Beste Zeit")} (${typeName(best.kind)})`, clock(best.dur), best.date) : "") + hxStationBests();
     } else if (sp === "fb") {
       const games = inR.filter((s) => s.kind === "Spiel");
       stats = st3([T("Sessions", "Einheiten"), String(inR.length)], [T("Matches", "Spiele"), String(games.length)], [T("Goals / assists", "Tore / Vorl."), `${inR.reduce((a, s) => a + (s.goals || 0), 0)} / ${inR.reduce((a, s) => a + (s.assists || 0), 0)}`]);
@@ -1039,6 +1057,7 @@
     return `
       ${backBar()}
       <h1 class="vtitle">${esc(sportName(sp))}</h1>
+      ${sp === "hyrox" ? hxSportTop() : ""}
       ${list.length ? `<div class="ctlrow">${pills("sp-metric", m, ms, T("Metric", "Kennzahl"))}${rangePills("sp-range", rg, ["12w", "6m", "1y"])}</div>` : ""}
       ${chart}
       ${list.length ? stats : ""}
@@ -1146,6 +1165,7 @@
     const secHelp = `<section class="card"><span class="label">${esc(T("Home Screen", "Home-Bildschirm"))}</span><p>${esc(T("iPhone: Safari → Share → Add to Home Screen. Android: menu → Install. The Home Screen app on iPhone has its own storage – save a backup first and load it there.", "iPhone: Safari → Teilen → Zum Home-Bildschirm. Android: Menü → Installieren. Die Home-Bildschirm-App hat auf dem iPhone einen eigenen Speicher – vorher ein Backup sichern und dort laden."))}</p></section>
       <section class="card"><span class="label">${esc(T("Getting started", "Erster Start"))}</span><p>${esc(T("Choose your sports, weekly goal and a plan again.", "Sportarten, Wochenziel und Plan noch einmal wählen."))}</p><div class="btnrow"><button class="btn" data-action="onb-open">${esc(T("Show again", "Noch einmal zeigen"))}</button></div></section>
       <section class="card"><span class="label">${esc(T("Tips", "Tipps"))}</span><p>${esc(T("Swipe right to go back · tap a tab again to go one step up · long-press an exercise name in a workout to move it · tap the rest bar for a big timer.", "Nach rechts wischen = zurück · Tab nochmal antippen = einen Schritt zurück · Übungsname im Training lange drücken = verschieben · Pausenleiste antippen = große Uhr."))}</p></section>`;
+    const secProb = `<section class="card"><span class="label">${esc(T("Report a problem", "Problem melden"))}</span><p>${esc(T("Something isn't working? PFT puts together a short text with version and device – you see all of it before you share it.", "Etwas klappt nicht? PFT stellt einen kurzen Text mit Version und Gerät zusammen – du siehst ihn komplett, bevor du ihn teilst."))}</p><div class="btnrow"><button class="btn" data-action="problem">${esc(T("Report a problem", "Problem melden"))}</button></div></section>`;
     const page = (title, html) => `${backBar()}<h1 class="vtitle">${esc(title)}</h1>${html}`;
     if (sub === "goals") return page(T("Goals", "Ziele"), secWeek + secGoals + secKcal);
     if (sub === "training") return page("Training", secRest + secLive);
@@ -1162,7 +1182,7 @@
         ${dtRow("tab", T("Only one window at a time", "Nur ein Fenster gleichzeitig"), navigator.locks ? T("Yes (Web Locks).", "Ja (Web Locks).") : "BroadcastChannel" in window ? T("Yes (fallback).", "Ja (Ersatzweg).") : T("Not supported – don't open PFT twice.", "Nicht unterstützt – PFT nicht doppelt öffnen."), "")}
         ${dtRow("upd", T("Updates", "Updates"), `PFT ${VERSION} · ${navigator.serviceWorker && navigator.serviceWorker.controller ? T("works offline", "läuft offline") : T("offline mode not active yet", "Offline-Modus noch nicht aktiv")}`, T("Check", "Prüfen"))}
       </details>`;
-    if (sub === "help") return page(T("Help & about PFT", "Hilfe & Über PFT"), secHelp + secDev + foot);
+    if (sub === "help") return page(T("Help & about PFT", "Hilfe & Über PFT"), secHelp + secProb + secDev + foot);
     const bd = lastBackupDays();
     const subs = [["goals", T("Goals", "Ziele"), T(`${wg}× a week${db.settings.goals.kcal && !db.settings.hideKcal ? ` · ${nf0.format(db.settings.goals.kcal)} kcal` : ""}${proteinGoal() ? ` · ${proteinGoal()} g ${T("protein", "Eiweiß")}` : ""}`, `${wg}× pro Woche${db.settings.goals.kcal && !db.settings.hideKcal ? ` · ${nf0.format(db.settings.goals.kcal)} kcal` : ""}${proteinGoal() ? ` · ${proteinGoal()} g Eiweiß` : ""}`)],
       ["training", "Training", T("Rest, sound, RIR, focus view, screen", "Pause, Ton, RIR, Fokus-Ansicht, Bildschirm")],
@@ -1225,18 +1245,26 @@
     return L[(k + 1) % L.length];
   }
   /* 2.0 · weekly goal instead of a strict streak: distinct training days per week (every sport, once a day);
-     a week counts if the goal is reached, is marked as a break (ill, holiday), or is the one free week per 6 weeks */
+     a week counts if it reached the goal that was set back then, is marked as a break (ill, holiday), or is the one free
+     week per 6 weeks. 2.0.2: the free week also covers the week that just ended – it only counts if a streak lies before it. */
   const trainDays = (from, to) => new Set(db.sessions.filter((x) => x.date >= from && x.date <= to).map((x) => x.date)).size;
+  const goalAt = (ws) => { const H = db.settings.goalHist || []; let g = H.length ? H[0].goal : db.settings.weekGoal || 3; for (const h of H) if (h.from <= ws) g = h.goal; return g; };
+  function setWeekGoal(n) {
+    const S = db.settings, ws = weekStart(todayISO()), H = (S.goalHist || [{ from: "", goal: S.weekGoal || 3 }]).filter((h) => h.from < ws || h.from === "");
+    if (!H.length || !db.sessions.length) H.splice(0, H.length, { from: "", goal: n });   // nothing trained yet (first start, before an import): one goal for everything
+    else if (H[H.length - 1].goal !== n) H.push({ from: ws, goal: n });
+    S.weekGoal = n; S.goalHist = H;
+  }
   function weekStreak() {
-    const goal = db.settings.weekGoal || 3, marked = new Set(db.settings.pauseWeeks || []), cur = weekStart(todayISO());
-    let ws = cur, n = 0, free = [], used = false;
-    if (trainDays(ws, addDays(ws, 6)) < goal && !marked.has(ws)) ws = addDays(ws, -7);   // this week isn't over yet
+    const marked = new Set(db.settings.pauseWeeks || []), cur = weekStart(todayISO()), days = new Map(), seen = new Set();
+    for (const x of db.sessions) if (!seen.has(x.date)) { seen.add(x.date); const w = weekStart(x.date); days.set(w, (days.get(w) || 0) + 1); }
+    const reached = (w) => (days.get(w) || 0) >= goalAt(w);
+    let ws = cur, n = 0, free = null, used = false, open = false;
+    if (!reached(ws) && !marked.has(ws)) ws = addDays(ws, -7);   // this week isn't over yet
     for (let k = 0; k < 520; k++, ws = addDays(ws, -7)) {
-      const got = trainDays(ws, addDays(ws, 6));
-      if (got >= goal) { n++; continue; }
+      if (reached(ws)) { n++; if (open) { used = used || daysBetween(free, cur) < 42; open = false; } continue; }
       if (marked.has(ws)) continue;
-      // one free week per 6 weeks: none of the last 5 weeks before it was free
-      if (!free.some((f) => daysBetween(ws, f) < 42) && n > 0) { free.push(ws); used = used || daysBetween(ws, cur) < 42; continue; }
+      if (!free || daysBetween(ws, free) >= 42) { free = ws; open = true; continue; }   // one free week per 6 weeks
       break;
     }
     return { n, used };
@@ -1251,11 +1279,7 @@
     const G = db.settings.kGoal || {}; if (!G.mode) return null;
     const est = energyEstimate(); if (!est || est.tdee == null) return { need: est ? est.need : 14, weightOk: est && est.weightOk };
     const cw = curWeight() || 0, tdee = est.tdee;
-    let pace = G.mode === "keep" ? 0 : +G.pace || 0.5;
-    if (G.mode === "lose" && cw) pace = Math.min(pace, cw * 0.007);
-    let kcal = G.mode === "lose" ? tdee - (pace * 7700) / 7 : G.mode === "gain" ? tdee + (pace * 7700) / 7 : tdee;
-    if (G.mode === "lose") kcal = Math.max(kcal, tdee * 0.8);
-    kcal = Math.round(Math.min(5000, Math.max(1200, kcal)) / 50) * 50;
+    const { pace, kcal } = kGoalFrom(tdee, G, cw);   // same limits as the starting value (2.1)
     const why = G.mode === "keep" ? T(`Your need is about ${nf0.format(tdee)} kcal (from ${est.days} complete days) – that's the goal to keep your weight.`, `Dein Bedarf liegt bei etwa ${nf0.format(tdee)} kcal (aus ${est.days} vollständigen Tagen) – das ist das Ziel, um dein Gewicht zu halten.`)
       : T(`Your need is about ${nf0.format(tdee)} kcal (from ${est.days} complete days); ${G.mode === "lose" ? "minus" : "plus"} ${nf.format(Math.round(pace * 100) / 100)} kg a week ≈ ${nf0.format(Math.abs(kcal - tdee))} kcal a day.`, `Dein Bedarf liegt bei etwa ${nf0.format(tdee)} kcal (aus ${est.days} vollständigen Tagen); ${nf.format(Math.round(pace * 100) / 100)} kg pro Woche ${G.mode === "lose" ? "weniger" : "mehr"} ≈ ${nf0.format(Math.abs(kcal - tdee))} kcal pro Tag.`);
     return { kcal, tdee, why, capped: G.mode === "lose" && (kcal <= Math.round(tdee * 0.8 / 50) * 50 + 1 || (cw && +G.pace > cw * 0.007)) };
@@ -1267,6 +1291,7 @@
       ${G.mode && G.mode !== "keep" ? `<div class="seg three" role="group" aria-label="${esc(T("Pace", "Tempo"))}">${PACES[G.mode].map((v) => `<button data-action="kgoal-pace" data-arg="${v}" aria-pressed="${Math.abs((+G.pace || 0.5) - v) < 1e-9}">${esc(nf.format(v))} kg/${esc(T("wk", "Wo."))}</button>`).join("")}</div>` : ""}
       ${!G.mode ? "" : sg && sg.kcal ? `<p style="color:var(--ink)">${esc(T(`Suggestion: ${nf0.format(sg.kcal)} kcal a day`, `Vorschlag: ${nf0.format(sg.kcal)} kcal pro Tag`))}${cur ? ` <span class="hint">(${esc(T(`now ${nf0.format(cur)}`, `jetzt ${nf0.format(cur)}`))})</span>` : ""}</p><p>${esc(sg.why)}${sg.capped ? " " + esc(T("Limited for safety (at most 0.7 % of your weight a week, at most 20 % below your need).", "Zur Sicherheit begrenzt (höchstens 0,7 % deines Gewichts pro Woche, höchstens 20 % unter dem Bedarf).")) : ""}</p>${sg.kcal !== cur ? `<div class="btnrow"><button class="btn primary" data-action="kgoal-take" data-arg="${sg.kcal}">${esc(T("Use this goal", "Ziel übernehmen"))}</button></div>` : ""}`
         : `<p>${esc(sg && sg.weightOk ? T(`PFT needs ${sg.need} more complete days with meals for a suggestion.`, `PFT braucht noch ${sg.need} vollständige Tage mit Mahlzeiten für einen Vorschlag.`) : T("For a suggestion PFT needs your weight a few times a week and 14 complete days with meals within 4 weeks.", "Für einen Vorschlag braucht PFT dein Gewicht ein paar Mal pro Woche und 14 vollständige Tage mit Mahlzeiten innerhalb von 4 Wochen."))}</p>`}
+      ${sg && sg.kcal ? "" : kStartHTML()}
       <p class="hint">${esc(T("A guide, no medical advice.", "Orientierung, keine medizinische Beratung."))}</p>`;
   }
   /* at most once a week on Food: "new goal?" – only with a real change */
@@ -1289,26 +1314,43 @@
     return `<div class="acc-total wgoal">${heroHTML(`${Math.min(got, 99)} ${T("of", "von")} ${goal}`)}<span class="wg-sub">${esc(marked ? T("Break week – doesn't count against your streak", "Pausenwoche – zählt nicht gegen deine Serie") : got >= goal ? T("Weekly goal reached 🎉", "Wochenziel erreicht 🎉") : T(`${pl(goal - got, "workout")} to go`, `noch ${goal - got} ${goal - got === 1 ? "Training" : "Trainings"}`))}</span>
       ${got < goal ? `<button class="linkbtn wg-pause" data-action="week-pause">${esc(marked ? T("Undo break week", "Pausenwoche aufheben") : T("Ill or on holiday? Mark as break", "Krank oder Urlaub? Als Pause markieren"))}</button>` : ""}</div>`;
   }
-  /* back after 7+ days: a friendly short version of the next plan – no reproaches */
-  function comebackHTML(live, nt) {
-    if (live || !areaOn("gym")) return "";
-    const last = derived().desc[0]; if (!last) return "";
-    const gap = daysBetween(last.date, todayISO()); if (gap < 7) return "";
-    const t = nt || activeTpls()[0];
-    return `<section class="card comeback"><span class="label">${esc(T("Welcome back", "Schön, dass du da bist"))}</span>
-      <p>${esc(T(`Your last workout was ${pl(gap, "day")} ago. Start easy – every session counts.`, `Dein letztes Training ist ${gap} Tage her. Fang locker an – jede Einheit zählt.`))}</p>
-      ${t ? `<button class="btn primary" data-action="start-short" data-arg="${esc(t.id)}">${esc(T(`Short ${t.name || "workout"}: 3 exercises, 2 sets`, `${t.name || "Training"} kurz: 3 Übungen, je 2 Sätze`))}</button>` : ""}
-      <p class="hint">${esc(T("Tip: pick a time and put your shoes by the door. After a break PFT suggests lighter weights to ease back in.", "Tipp: Leg dir eine Uhrzeit fest und die Schuhe bereit. Nach einer Pause schlägt PFT leichtere Gewichte zum Reinkommen vor."))}</p></section>`;
-  }
-
-  /* at most one notice on Heute, by priority: running workout (shown in the main button, so nothing else) > new report >
-     backup due (> 14 days) > records of the week */
+  /* 2.0.2 · exactly one hint on Heute, by priority: welcome back > missed in the week plan (2.1) > new report > backup due (> 14 days) > install > records.
+     A running workout shows only its button. */
+  const backGap = () => { const last = derived().desc[0]; return last ? daysBetween(last.date, todayISO()) : 0; };
   function hubNotice(live, nr, bk, prs7) {
     if (live) return "";
+    const gap = backGap();
+    if (gap >= 7) return `<p class="notice back">${esc(T(`Welcome back! Your last workout was ${pl(gap, "day")} ago. Start easy – every session counts.`, `Schön, dass du da bist! Dein letztes Training ist ${gap} Tage her. Fang locker an – jede Einheit zählt.`))}</p>`;
+    const miss = missedHTML(); if (miss) return miss;   // 2.1 · from the week plan, one at most, never red
     if (nr.length) return `<button class="notice live report" data-action="rep-new"><span><span class="dot" aria-hidden="true"></span>${esc(nr.length === 1 ? T("New report", "Neuer Bericht") : T("New reports", "Neue Berichte"))}: <b>${esc(`${repKindName(nr[nr.length - 1].type)} ${periodName(nr[nr.length - 1])}`)}</b>${nr.length > 1 ? ` ${esc(T(`+ ${nr.length - 1} more`, `+ ${nr.length - 1} weitere`))}` : ""}</span><span>${esc(T("Open", "Ansehen"))} ›</span></button>`;
     if (db.sessions.length >= 5 && (bk == null || bk > 14)) return `<button class="notice" data-action="export-json">${esc(T("Last backup", "Letztes Backup"))}: ${esc(lastBackupText())} · ${esc(T("Save one now", "Jetzt sichern"))} ›</button>`;
+    if (!STANDALONE && !db.settings.noInstall) return `<div class="installrow"><button class="inst" data-action="install-how"><span class="inst-i" aria-hidden="true">＋</span><span>${esc(T("Put PFT on your Home Screen", "Auf den Home-Bildschirm legen"))}</span><span class="chev" aria-hidden="true">›</span></button><button class="inst-x" data-action="install-x" aria-label="${esc(T("Don't show again", "Nicht mehr zeigen"))}">✕</button></div>`;
     if (prs7.length) return `<button class="notice prnote" data-action="nav" data-arg="progress"><span>🏆 ${esc(T(`${prs7.length} new records this week`, `${prs7.length} neue Rekorde in den letzten 7 Tagen`))} – ${esc(exName(exOf(prs7[0].ex)))}${prs7.length > 1 ? " …" : ""}</span><span>›</span></button>`;
     return "";
+  }
+  /* which kinds of training are switched on? */
+  const liftOn = () => areaOn("gym") || areaOn("cali");
+  const sportsOn = () => { const S = ["run", "hyrox", "fb"].filter(areaOn); return S.length || areaOn("food") || !areaOn("other") ? S : ["other"]; };
+  const logSport = (k) => (k === "run" ? T("Log a run", "Lauf eintragen") : k === "hyrox" ? T("Log Hyrox", "Hyrox eintragen") : k === "fb" ? T("Log football", "Fußball eintragen") : T("Log a sport", "Sport eintragen"));
+  /* the one main button: running workout > next plan (short after 7+ days off) > your sport > free training – or the meal, if you only track food */
+  function hubMain(live, nt) {
+    if (live) return `<button class="addbig resume" data-action="resume" aria-label="${esc(T("Resume workout", "Training fortsetzen"))}"><span aria-hidden="true">▶</span><span class="rs"><span>${esc(T("Resume", "Weiter"))} · <span data-clock>${clock(draftSec())}</span></span><small>${esc(draft.name || (draft.sport === "cali" ? "Calisthenics" : T("Free workout", "Freies Training")))}</small></span></button>`;
+    const link = (action, arg, t) => `<button class="linkbtn" data-action="${action}"${arg ? ` data-arg="${esc(arg)}"` : ""}>${esc(t)}</button>`;
+    const wp = hubPlanMain(link); if (wp && wp.html) return wp.html;   // 2.1 · week plan
+    if (wp) nt = wp.tpl;
+    if (nt) {
+      const names = (n) => nt.items.slice(0, n).map((it) => exName(exOf(it.ex))).join(", ") + (nt.items.length > n ? " …" : ""), nm = nt.name || T("workout", "Training");
+      if (backGap() >= 7 && nt.items.length > 1) return `<button class="addbig next" data-action="start-short" data-arg="${esc(nt.id)}"><span aria-hidden="true">▶</span><span class="rs"><span>${esc(T(`Start short ${nm}`, `${nm} kurz starten`))}</span><small>${esc(T(`${Math.min(3, nt.items.length)} exercises, 2 sets each`, `${Math.min(3, nt.items.length)} Übungen, je 2 Sätze`))}</small></span></button>
+        <div class="altrow">${link("start-tpl", nt.id, T("full workout", "ganzes Training"))}${wp ? wp.alt : link("start", "", T("other workout", "anderes Training"))}</div>`;
+      return `<button class="addbig next" data-action="start-tpl" data-arg="${esc(nt.id)}"><span aria-hidden="true">▶</span><span class="rs"><span>${esc(T(`Start ${nm}`, `${nm} starten`))}</span><small>${esc(names(3))}</small></span></button>
+        <div class="altrow">${wp ? wp.alt : link("start", "", T("other workout", "anderes Training"))}${wp ? "" : activeTpls().length > 1 ? link("tpl-skip", nt.id, T("Skip", "Überspringen") + " ›") : ""}</div>`;
+    }
+    if (!liftOn()) {
+      const S = sportsOn(); if (!S.length) return "";
+      const last = derived().desc.find((s) => S.includes(s.sport)), main = last ? last.sport : S[0], rest = S.filter((k) => k !== main);
+      return `<button class="addbig" data-action="act-new" data-arg="${main}"><span aria-hidden="true">+</span>${esc(logSport(main))}</button>${rest.length || main === "hyrox" ? `<div class="altrow">${main === "hyrox" ? link("hx-setup", "", T("Start simulation", "Simulation starten")) : ""}${rest.map((k) => link("act-new", k, logSport(k))).join("")}</div>` : ""}`;
+    }
+    return `<button class="addbig" data-action="start"><span aria-hidden="true">+</span>${esc(T("Workout", "Training"))}</button>`;
   }
   function viewHub() {
     const D = derived(), today = todayISO(), ws = weekStart(today), we = addDays(ws, 6);
@@ -1320,24 +1362,21 @@
     const days = wd.map((t, k) => { const d = addDays(ws, k), on = week.some((s) => s.date === d); return `<span class="${d === today ? "today" : ""}"><i class="${on ? "on" : ""}"></i>${esc(t)}</span>`; }).join("");
     const live = draft && !draft.editOf, bk = lastBackupDays(), nr = newReports("repNoted");
     const fd = mealsTot(db.meals.filter((m) => m.date === today)), g = goalsNow(), wt = weightOn(today), cw = curWeight();
-    const nt = !live && areaOn("gym") && nextTemplate(), lastS = D.desc[0];
+    const nt = !live && liftOn() && nextTemplate(), lastS = D.desc[0];
     let prs7 = []; const d7 = addDays(today, -6); for (const s of D.desc) { if (s.date < d7) break; for (const p of D.prs.get(s.id) || []) prs7.push(p); }
     const bar = (v, goal, color) => (goal ? `<div class="bar"><span style="width:${Math.min(100, (v / goal) * 100).toFixed(1)}%;background:${v > goal ? "var(--muted)" : color}"></span></div>` : "");
-    const third = sportOn("run") ? `<button class="acc" data-action="sport" data-arg="run"><span class="label">${esc(sportName("run"))}</span><b>${nf1.format(kmW)} km</b></button>` : `<button class="acc" data-action="nav" data-arg="history"><span class="label">${esc(T("Time", "Zeit"))}</span><b>${durTxt(minW)}</b></button>`;
+    const tile = { gym: () => ["progress", "Gym", `${gymW.length}× · ${tons(volW)}`], cali: () => ["cali", "Cali", `${caliW.length}×`], run: () => ["", sportName("run"), `${nf1.format(kmW)} km`] };
+    const tiles = AREAS.filter((k) => k !== "food" && k !== "other" && areaOn(k)).slice(0, 3).map((k) => { const [nav, lab, val] = tile[k] ? tile[k]() : ["", sportName(k), `${week.filter((x) => x.sport === k).length}×`]; return `<button class="acc" data-action="${nav ? "nav" : "sport"}" data-arg="${nav || k}"><span class="label">${esc(lab)}</span><b>${val}</b></button>`; });
+    const trains = tiles.length > 0 || D.desc.length > 0;
     return `
       <header class="hubhead">
         <div class="brand"><h1 class="wordmark lg" aria-label="PFT">${LOGO}</h1>${logoBars(logoNow())}<span class="label claim" aria-label="Push Further Today"><i>P</i>ush <b>F</b>urther <i>T</i>oday</span></div>
         ${STANDALONE ? `<div class="hubright"><span class="sync" data-mode="device">${esc(T(`On this ${deviceName}`, `Auf diesem ${deviceName}`))}</span></div>` : ""}
       </header>
-      ${!STANDALONE && !db.settings.noInstall ? `<div class="installrow"><button class="inst" data-action="install-how"><span class="inst-i" aria-hidden="true">＋</span><span>${esc(T("Put PFT on your Home Screen", "Auf den Home-Bildschirm legen"))}</span><span class="chev" aria-hidden="true">›</span></button><button class="inst-x" data-action="install-x" aria-label="${esc(T("Don't show again", "Nicht mehr zeigen"))}">✕</button></div>` : ""}
-      <div class="mainbtns">
-        ${live ? `<button class="addbig resume" data-action="resume" aria-label="${esc(T("Resume workout", "Training fortsetzen"))}"><span aria-hidden="true">▶</span><span class="rs"><span>${esc(T("Resume", "Weiter"))} · <span data-clock>${clock((Date.now() - draft.start) / 1000)}</span></span><small>${esc(draft.name || (draft.sport === "cali" ? "Calisthenics" : T("Free workout", "Freies Training")))}</small></span></button>`
-          : nt ? `<button class="addbig next" data-action="start-tpl" data-arg="${esc(nt.id)}"><span aria-hidden="true">▶</span><span class="rs"><span>${esc(T(`Start ${nt.name || "workout"}`, `${nt.name || "Training"} starten`))}</span><small>${esc(nt.items.slice(0, 3).map((it) => exName(exOf(it.ex))).join(", "))}${nt.items.length > 3 ? " …" : ""}</small></span></button>`
-          : `<button class="addbig" data-action="start"><span aria-hidden="true">+</span>${esc(T("Workout", "Training"))}</button>`}
-        ${!live && nt ? `<div class="altrow"><button class="linkbtn" data-action="start">${esc(T("other workout", "anderes Training"))}</button>${activeTpls().length > 1 ? `<button class="linkbtn" data-action="tpl-skip" data-arg="${esc(nt.id)}">${esc(T("Skip", "Überspringen"))} ›</button>` : ""}</div>` : ""}
-        ${areaOn("food") ? `<button class="addbig alt" data-action="meal-quick"><span aria-hidden="true">+</span>${esc(T("Meal", "Mahlzeit"))}</button>` : ""}
+      <div class="mainbtns${live || nt || planOn() || !liftOn() || !areaOn("food") ? " one" : ""}">
+        ${hubMain(live, nt)}
+        ${areaOn("food") ? `<button class="addbig${hubMain(live, nt) ? " alt" : ""}" data-action="meal-quick"><span aria-hidden="true">+</span>${esc(T("Meal", "Mahlzeit"))}</button>` : ""}
       </div>
-      ${comebackHTML(live, nt)}
       ${hubNotice(live, nr, bk, prs7)}
       <section class="todaycard${areaOn("food") ? "" : " nofood"}">
         ${areaOn("food") ? `<button class="tc-food" data-action="nav" data-arg="food">
@@ -1348,22 +1387,18 @@
         </button>` : ""}
         <button class="tc-w" data-action="${wt ? "nav" : "w-new"}" data-arg="${wt ? "body" : ""}">
           <span class="label">${esc(T("Weight", "Gewicht"))}</span>
-          ${wt ? `<b>${esc(nf1.format(wt.kg))} <small>kg</small></b><span class="tc-sub">Ø 7 ${esc(T("days", "Tage"))} ${esc(kg1(cw))}</span>` : `<b class="tc-add">+</b><span class="tc-sub">${esc(cw ? T(`Log today · last ${nf1.format(lastWeight().kg)} kg`, `Heute eintragen · zuletzt ${nf1.format(lastWeight().kg)} kg`) : T("Log today", "Heute eintragen"))}</span>`}
+          ${wt ? `<b>${esc(nf1.format(toW(wt.kg)))} <small>${uW()}</small></b><span class="tc-sub">Ø 7 ${esc(T("days", "Tage"))} ${esc(kg1(cw))}</span>` : `<b class="tc-add">+</b><span class="tc-sub">${esc(cw ? T(`Log today · last ${nf1.format(lastWeight().kg)} kg`, `Heute eintragen · zuletzt ${nf1.format(lastWeight().kg)} kg`) : T("Log today", "Heute eintragen"))}</span>`}
         </button>
       </section>
       ${lastS ? `<section class="sec"><div class="sechead"><h2 class="sectitle">${esc(T("Last workout", "Zuletzt"))}</h2><button class="more" data-action="nav" data-arg="history">${esc(T("History", "Verlauf"))} ›</button></div>${sessionRow(lastS)}</section>` : ""}
-      <section class="accounts" aria-label="${esc(T("This week", "Diese Woche"))}">
+      ${!trains ? "" : `<section class="accounts" aria-label="${esc(T("This week", "Diese Woche"))}">
         <span class="label">${esc(T("This week", "Diese Woche"))} · ${esc(wkLabel(today))}</span>
         ${weekGoalHTML(today)}
         <div class="week" aria-hidden="true">${days}</div>
-        <div class="acc-split">
-          <button class="acc" data-action="nav" data-arg="progress"><span class="label">Gym</span><b>${gymW.length}× · ${tons(volW)}</b></button>
-          <button class="acc" data-action="nav" data-arg="cali"><span class="label">Cali</span><b>${caliW.length}×</b></button>
-          ${third}
-        </div>
+        ${tiles.length ? `<div class="acc-split" style="--n:${tiles.length}">${tiles.join("")}</div>` : ""}
         <div class="ytd"><span class="label">${esc(T("Time", "Zeit"))}</span><b>${durTxt(minW)}</b><span class="label">${esc(T("Streak", "Serie"))}</span><b class="${streak ? "pos" : ""}">${streak ? pl(streak, "week") : "–"}${weekStreak().used ? ` <small class="hint">· ${esc(T("break week used", "Pausenwoche genutzt"))}</small>` : ""}</b></div>
         ${D.desc.length ? "" : `<p class="hint">${esc(T("Tip: load sample data under More to try everything out.", "Tipp: Unter „Mehr“ kannst du Beispieldaten laden, um alles auszuprobieren."))}</p>`}
-      </section>`;
+      </section>`}`;
   }
 
   /* ---------- Training ---------- */
@@ -1382,13 +1417,14 @@
     const sports = OPT_SPORTS.filter(sportOn).map((k) => navRow("sport", k, esc(sportName(k)), esc(sub[k]()), "", badgeSport(k))).join("");
     return `
       <h1 class="vtitle">Training</h1>
-      ${live ? `<button class="notice live" data-action="resume"><span><span class="dot" aria-hidden="true"></span>${esc(T("Workout running", "Training läuft"))} · <span data-clock>${clock((Date.now() - draft.start) / 1000)}</span></span><span>${esc(T("Resume", "Weiter"))} ›</span></button>`
+      ${live ? `<button class="notice live" data-action="resume"><span><span class="dot" aria-hidden="true"></span>${esc(T("Workout running", "Training läuft"))} · <span data-clock>${clock(draftSec())}</span></span><span>${esc(T("Resume", "Weiter"))} ›</span></button>`
         : `<button class="addbig" data-action="start"><span aria-hidden="true">+</span>${esc(T("Start workout", "Training starten"))}</button>`}
       <section class="sec"><div class="sechead"><h2 class="sectitle">${esc(T("My workouts", "Meine Workouts"))}</h2><span class="label">${esc(T("Plans", "Pläne"))}</span></div>
         ${rows || `<p class="hint" style="padding:6px 0">${esc(T("Build plans like Push, Pull and Legs – when you start one, exercises and sets are already there.", "Bau dir Pläne wie Push, Pull und Beine – beim Start sind Übungen und Sätze schon da."))}</p><div class="btnrow"><button class="btn" data-action="tpl-samples">${esc(T("Load templates", "Vorlagen laden"))}</button></div>`}
         ${db.templates.filter((t) => !t.arch).length > 1 ? `<p class="hint tplhint">${esc(T("Long-press a plan to change the order or archive it. Up next is always the plan after the one you trained last.", "Plan lange drücken: Reihenfolge ändern oder archivieren. Vorgeschlagen wird immer der Plan nach dem zuletzt trainierten."))}</p>` : ""}
         ${arch.length ? `<details class="more archived"><summary>${esc(T(`Archived (${arch.length})`, `Archiviert (${arch.length})`))}</summary>${arch.map(tplRow).join("")}</details>` : ""}
-        <button class="addex" data-action="tpl-new">+ ${esc(T("New workout", "Neues Workout"))}</button></section>
+        <div class="addrow2"><button class="addex" data-action="tpl-new">+ ${esc(T("New workout", "Neues Workout"))}</button><button class="addex" data-action="plan-paste">${esc(T("Paste a link", "Link einfügen"))}</button></div>
+        ${weekCard()}</section>
       <section class="sec"><div class="sechead"><h2 class="sectitle">${esc(T("Skills & sports", "Skills & Sportarten"))}</h2></div>
         ${navRow("nav", "cali", "Calisthenics", skills.length ? `${esc(exName(skills[0].x))}: ${esc(lvName(skills[0].x, skills[0].top))}` : esc(T("Handstand, muscle-up, front lever … with levels", "Handstand, Muscle-up, Front Lever … mit Stufen")), "", badgeSport("cali"))}
         ${sports}
@@ -1579,8 +1615,8 @@
   }
   function mealListHTML() {
     const d = mealDraft, pend = pendParse();
-    const rows = d.items.map((it, i) => itemRowHTML(it, "c" + i)).concat(pend.map((r, i) => (r.food ? itemRowHTML(r.item, "p" + i) + (r.left ? `<p class="ileft">${esc(T(`Not counted: ${r.left.join(", ")}`, `Nicht berücksichtigt: ${r.left.join(", ")}`))}</p>` : "")
-      : `<div class="row mrow nf"><span class="main"><span class="t1">„${esc(r.raw)}"</span><span class="t2">${esc(T("Not found – pick a food or add your own", "Nicht gefunden – Lebensmittel wählen oder eigenes anlegen"))}</span></span><span class="btnrow" style="flex-wrap:nowrap"><button class="btn sm" data-action="mi-pick" data-arg="p${i}">${esc(T("Pick", "Wählen"))}</button><button class="btn sm" data-action="mi-new" data-arg="p${i}">${esc(T("New", "Neu"))}</button></span></div>${sugHTML(r, i)}`)));
+    const rows = d.items.map((it, i) => itemRowHTML(it, "c" + i)).concat(pend.map((r, i) => (r.food ? itemRowHTML(r.item, "p" + i) + (r.without ? `<p class="ileft">${esc(r.without.map((w) => T(`without ${w}`, `ohne ${w}`)).join(" · "))}</p>` : "") + (r.left ? `<p class="ileft">${esc(T(`Not counted: ${r.left.join(", ")}`, `Nicht berücksichtigt: ${r.left.join(", ")}`))}</p>` : "")
+      : r.note ? `<p class="ileft">${esc(r.without.map((w) => T(`without ${w}`, `ohne ${w}`)).join(" · "))}</p>` : `<div class="row mrow nf"><span class="main"><span class="t1">„${esc(r.raw)}"</span><span class="t2">${esc(T("Not found – pick a food or add your own", "Nicht gefunden – Lebensmittel wählen oder eigenes anlegen"))}</span></span><span class="btnrow" style="flex-wrap:nowrap"><button class="btn sm" data-action="mi-pick" data-arg="p${i}">${esc(T("Pick", "Wählen"))}</button><button class="btn sm" data-action="mi-new" data-arg="p${i}">${esc(T("New", "Neu"))}</button></span></div>${sugHTML(r, i)}`)));
     return rows.join("") || `<p class="hint" style="padding:8px 0">${esc(T("Your ingredients appear here with grams, protein, fat and carbs as you type – then change any amount with − / +.", "Hier erscheinen beim Tippen deine Zutaten mit Gramm, Eiweiß, Fett und Kohlenhydraten – danach jede Menge mit − / + anpassen."))}</p>`;
   }
   function portionHTML() {
@@ -2722,6 +2758,7 @@
       const gmx = Math.max(22, ...groups.map((x) => x.a / wks)), smx = Math.max(1, ...sports.map((x) => x.a));
       if (sports.length) S.push(stScene("sc-cats", stBgAurora(sports.map((x) => x.color).concat(groups.map((x) => x.color))), `<span class="st-kick rv">${esc(T("Sports & muscles", "Sportarten & Muskeln"))}</span><h2 class="st-h rv d1">${esc(T("How you trained.", "Wie du trainiert hast."))}</h2>
         <div class="st-cats">${sports.map((x, i) => `<div class="st-cat rv" style="--d:${i * 70}ms"><div class="st-cat-top"><span><i style="background:${x.color}"></i>${esc(x.name)}</span><b>${esc(repDur(x.a))}</b></div><div class="st-cat-bar"><span style="--w:${(x.a / smx).toFixed(3)};background:${x.color}"></span></div><small>${esc(pl((a.sp[x.k] || {}).n || 0, "session"))}${x.b ? ` · <span class="${Math.abs((x.a - x.b) / x.b) < 0.03 ? "" : x.a > x.b ? "pos" : "dn-n"}">${esc(pctTxt((x.a - x.b) / x.b))}</span> ${esc(T("vs.", "ggü."))} ${esc(cs)}` : ""}</small></div>`).join("")}</div>
+        ${hxReportHTML(R)}
         ${groups.length ? `<h3 class="st-h3 rv">${esc(T("Hard sets per week", "Harte Sätze pro Woche"))}</h3><div class="st-cats st-groups">${groups.map((x, i) => { const pw = x.a / wks; return `<div class="st-cat rv" style="--d:${i * 60}ms"><div class="st-cat-top"><span><i style="background:${x.color}"></i>${esc(x.name)}</span><b>${esc(nf1.format(pw))}</b></div><div class="st-cat-bar zone" style="--z0:${(10 / gmx * 100).toFixed(1)}%;--z1:${(20 / gmx * 100).toFixed(1)}%"><span style="--w:${(pw / gmx).toFixed(3)};background:${x.color}"></span></div></div>`; }).join("")}</div><p class="st-p small rv">${esc(T("The light band marks 10–20 hard sets a week – the range most studies find enough for muscle growth.", "Das helle Band markiert 10–20 harte Sätze pro Woche – der Bereich, den die meisten Studien für Muskelaufbau ausreichend finden."))}</p>` : ""}${balHTML(R)}`));
     }
     /* 6 · Nutrition */
@@ -2823,7 +2860,7 @@
   let pdfLoading = null;
   function loadPdfLib() {
     if (window.PFTPDF) return Promise.resolve();
-    if (!pdfLoading) pdfLoading = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "pdf.js?v=c9d8ecab"; sc.onload = () => res(); sc.onerror = () => { pdfLoading = null; rej(new Error("pdf.js")); }; document.head.appendChild(sc); });
+    if (!pdfLoading) pdfLoading = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "pdf.js?v=98968e7d"; sc.onload = () => res(); sc.onerror = () => { pdfLoading = null; rej(new Error("pdf.js")); }; document.head.appendChild(sc); });
     return pdfLoading;
   }
   function repPdfBytes(R, long, themeName) {
@@ -3064,7 +3101,15 @@
         .concat((long ? upL : upL.slice(0, 6)).map((u) => [exName(exOf(u.id)), { t: bestFmt(u.kind, u.pv), color: Tm.soft }, { t: bestFmt(u.kind, u.v), b: 1 }, pc(u.pct)]));
       table([{ t: T("Exercise", "Übung"), w: CW - 3 * 96 }, { t: cs, w: 96, r: 1 }, { t: T("Now", "Jetzt"), w: 96, r: 1 }, { t: "±", w: 96, r: 1 }], rows);
     }
-    if (sports.length) { h2(T("Sports", "Sportarten"), 40 + sports.length * 21, T("training time", "Trainingszeit")); hbars(sports.map((x) => ({ name: x.name, col: x.col, v: x.v, pv: x.pv, vt: repDur(x.v), dt: x.pv ? pctTxt((x.v - x.pv) / x.pv) : x.v ? T("new", "neu") : "", dc: x.pv ? ((x.v - x.pv) / x.pv >= 0 ? Tm.pos : Tm.neg) : Tm.muted })), { legend: [[periodShort(p), Tm.bar, "bar"], [cs, Tm.prevBar, "bar"]] }); }
+    if (sports.length) { h2(T("Sports", "Sportarten"), 40 + sports.length * 21, T("training time", "Trainingszeit")); hbars(sports.map((x) => ({ name: x.name, col: x.col, v: x.v, pv: x.pv, vt: repDur(x.v), dt: x.pv ? pctTxt((x.v - x.pv) / x.pv) : x.v ? T("new", "neu") : "", dc: x.pv && (x.v - x.pv) / x.pv >= 0.005 ? Tm.pos : Tm.muted })), { legend: [[periodShort(p), Tm.bar, "bar"], [cs, Tm.prevBar, "bar"]] }); }
+    { const HR = hxReport(p.from, R.end);   // 2.1 · Hyrox times
+      if (HR) {
+        h2(`Hyrox · ${HR.s.kind ? typeName(HR.s.kind) : "Hyrox"}`, 150, `${dayTxt(HR.s.date)}${HR.s.hx.cat ? ` · ${hxCat(HR.s.hx.cat)}` : ""}`);
+        figures([[T("Total", "Gesamt"), clock(HR.s.dur), 0, null], [T("Running", "Laufen"), HR.st.runN ? clock(HR.st.run) : "–", 0, null], [T("Stations", "Stationen"), HR.st.stN ? clock(HR.st.st) : "–", 0, null], ["Roxzone", HR.st.rox != null ? clock(HR.st.rox) : "–", 0, null]]);
+        if (long) { const runs = HR.parts.filter((q) => q.run), sts = HR.parts.filter((q) => !q.run), nR = Math.max(runs.length, sts.length), w4 = CW / 4;
+        table([{ t: T("Run", "Lauf"), w: w4 }, { t: T("Time", "Zeit"), w: w4 * 0.7, r: 1 }, { t: "", w: w4 * 0.3 }, { t: "Station", w: w4 * 1.3 }, { t: T("Time", "Zeit"), w: w4 * 0.7, r: 1 }], Array.from({ length: nR }, (_, k) => [runs[k] ? `${runs[k].name} · ${runs[k].sub}` : "", { t: runs[k] ? clock(runs[k].t) : "", b: 1 }, "", sts[k] ? `${sts[k].name} · ${sts[k].sub}` : "", { t: sts[k] ? clock(sts[k].t) : "", b: 1 }])); }
+        const bits = [HR.fade != null ? T(`Pace from the first to the last run: ${hxDelta(Math.round(HR.fade))} per km.`, `Tempo vom ersten zum letzten Lauf: ${hxDelta(Math.round(HR.fade))} pro km.`) : "", HR.peers.last ? T(`Same simulation before (${dayTxt(HR.peers.last.date)}): ${clock(HR.peers.last.dur)}.`, `Gleiche Simulation davor (${dayTxt(HR.peers.last.date)}): ${clock(HR.peers.last.dur)}.`) : ""].filter(Boolean); if (bits.length) para(bits.join(" "));
+      } }
     if (groups.length) { h2(T("Hard sets per week", "Harte Sätze pro Woche"), 40 + groups.length * 21, T("band: 10–20 sets", "Band: 10–20 Sätze")); hbars(groups.map((x) => ({ name: x.name, col: x.col, v: x.v, vt: nf1.format(x.v) })), { zone: [10, 20], max: Math.max(24, ...groups.map((x) => x.v)) }); }
     if (long) { balBlock(); extraTraining(); }
     if (long && a.prs.length) { h2(T("Records", "Rekorde"), 60, pl(a.prs.length, "record")); table([{ t: T("Date", "Datum"), w: 70 }, { t: T("Exercise", "Übung"), w: CW - 70 - 110 - 90 }, { t: T("Value", "Wert"), w: 110, r: 1 }, { t: "+", w: 90, r: 1 }], a.prs.slice().sort((x, y2) => x.date.localeCompare(y2.date)).map((q) => [{ t: dayMonth.format(isoDate(q.date)), color: Tm.muted }, `${exName(exOf(q.ex))} · ${metricLabel(q.type, q.kind)}`, { t: METRIC[q.type].fmt(q.value), b: 1 }, { t: `+${METRIC[q.type].fmt(q.value - q.prev)}`, color: Tm.pos }])); }
@@ -3153,4 +3198,370 @@
       const r = await pdfShare(bytes, name);
       if (r === "downloaded") toast(T("PDF saved", "PDF gespeichert"));
     } catch (e) { toast(T("The PDF could not be created – are you online for the first time?", "Das PDF konnte nicht erstellt werden – zum ersten Mal online?")); }
+  }
+  /* 2.1 · Hyrox in the report: best simulation or race of the period */
+  function hxReportHTML(R) {
+    const H = hxReport(R.p.from, R.end); if (!H) return "";
+    const it = (l, v) => `<div><span class="label">${esc(l)}</span><b>${esc(v)}</b></div>`;
+    return `<h3 class="st-h3 rv">Hyrox</h3><div class="st-facts rv">${it(H.s.kind ? typeName(H.s.kind) : "Hyrox", clock(H.s.dur))}${it(T("Running", "Laufen"), H.st.runN ? clock(H.st.run) : "–")}${it(T("Stations", "Stationen"), H.st.stN ? clock(H.st.st) : "–")}${it("Roxzone", H.st.rox != null ? clock(H.st.rox) : "–")}</div>
+      <p class="st-p small rv">${esc(dayTxt(H.s.date))}${H.s.hx.cat ? ` · ${esc(hxCat(H.s.hx.cat))}` : ""}${H.fade != null ? ` · ${esc(T(`first to last run ${hxDelta(Math.round(H.fade))} per km`, `vom ersten zum letzten Lauf ${hxDelta(Math.round(H.fade))} pro km`))}` : ""}${H.peers.last ? ` · ${esc(T(`the same one before: ${clock(H.peers.last.dur)}`, `die gleiche davor: ${clock(H.peers.last.dur)}`))}` : ""}</p>`;
+  }
+
+
+  /* ================= 2.1 · Hyrox: calculations and pages ================= */
+  const hxAmount = (g) => (g.n ? T(`${nf0.format(g.n)} reps`, `${nf0.format(g.n)} Wdh.`) : `${nf0.format(g.d)} m`);
+  const hxWeight = (g) => (g.w ? `${HX[g.k].w === 2 ? "2 × " : ""}${kg(g.w)}` : "");
+  const hxSub = (g) => [hxAmount(g), hxWeight(g)].filter(Boolean).join(" · ");
+  const hxFmt = (f) => ({ full: T("Full race", "Ganzes Rennen"), h1: T("Stations 1–4", "Stationen 1–4"), h2: T("Stations 5–8", "Stationen 5–8"), half: T("Everything halved", "Alles halb"), st: T("Single stations", "Einzelne Stationen"), own: T("Own order", "Eigene Reihenfolge") })[f] || "";
+  const hasHx = (s) => !!(s && s.sport === "hyrox" && s.hx && s.hx.seg && s.hx.seg.length);
+  const hxOf = () => (db.settings.hx = db.settings.hx || cleanHxSet(null));
+  /* number of the run in front of every part: "Laufen 3" */
+  const hxLabel = (seg, i) => { const g = seg[i], runs = seg.filter((x) => x.k === "run").length; return g.k === "run" && runs > 1 ? `${hxName("run")} ${seg.slice(0, i + 1).filter((x) => x.k === "run").length}` : hxName(g.k); };
+
+  /* totals: only what was measured. full = every part has a time */
+  function hxStats(hx) {
+    const r = { run: 0, runN: 0, runT: 0, st: 0, stN: 0, stT: 0, rox: null, runs: [], full: hx.seg.length > 0 };
+    hx.seg.forEach((g, i) => {
+      if (g.k === "run") { r.runN++; if (g.t) { r.run += g.t; r.runT++; } r.runs.push({ i, d: g.d, t: g.t || null, pace: g.t && g.d ? (g.t / g.d) * 1000 : null }); }
+      else { r.stN++; if (g.t) { r.st += g.t; r.stT++; } }
+      if (!g.t) r.full = false;
+      if (g.rx != null) r.rox = (r.rox || 0) + g.rx;
+    });
+    if (hx.rox != null) r.rox = hx.rox;
+    r.sum = r.run + r.st + (r.rox || 0);
+    return r;
+  }
+  /* the same simulation = same parts in the same order, same category */
+  const hxKey = (hx) => `${hx.cat}|${hx.seg.map((g) => `${g.k}${g.n ? "x" + g.n : g.d}`).join(",")}`;
+  const hxTime = (s) => `${s.date} ${s.time || "00:00"} ${s.created || ""}`;
+  function hxPeers(s) {
+    const key = hxKey(s.hx), all = db.sessions.filter((x) => x.id !== s.id && hasHx(x) && hxKey(x.hx) === key && hxStats(x.hx).full && x.dur > 0);
+    const before = all.filter((x) => hxTime(x) < hxTime(s)).sort((a, b) => hxTime(b).localeCompare(hxTime(a)));
+    return { last: before[0] || null, best: all.reduce((a, x) => (!a || x.dur < a.dur ? x : a), null), n: all.length };
+  }
+  /* best time per station with the same distance/reps and weight – also from single-station sessions */
+  const hxPartKey = (g) => `${g.k}|${g.n ? "x" + g.n : g.d}|${g.w || ""}`;
+  function hxBests(skip) {
+    const m = new Map();
+    for (const s of db.sessions) { if (!hasHx(s) || s.id === skip) continue; for (const g of s.hx.seg) { if (!g.t) continue; const k = hxPartKey(g), c = m.get(k); if (!c || g.t < c.t) m.set(k, { t: g.t, date: s.date, g }); } }
+    return m;
+  }
+  function hxMost(s) {
+    const B = hxBests(s.id); let any = false, top = null;
+    s.hx.seg.forEach((g, i) => { if (g.k === "run" || !g.t) return; const b = B.get(hxPartKey(g)); if (!b) return; any = true; const d = g.t - b.t; if (d > 0 && (!top || d > top.d)) top = { d, g, i, best: b }; });
+    return { any, top };
+  }
+  const hxDelta = (d) => (d === 0 ? "±0:00" : `${d > 0 ? "+" : "−"}${clock(Math.abs(d))}`);
+
+  /* ---------- running simulation ---------- */
+  const simPhases = (m) => m.seg.flatMap((_, i) => (m.rox && i < m.seg.length - 1 ? [{ i }, { i, rx: true }] : [{ i }]));
+  function simState(m, now) {
+    const P = simPhases(m), k = m.taps.length - 1, done = k >= P.length, t0 = m.taps[0], end = done ? m.taps[P.length] : Math.max(now, m.taps[Math.max(0, k)] || now);
+    const at = (j) => Math.round((m.taps[j] - t0) / 1000);
+    return { P, k, done, on: k >= 0 && !done, total: k < 0 ? 0 : (end - t0) / 1000, part: k < 0 || done ? 0 : (end - m.taps[k]) / 1000, dur: (j) => (j < m.taps.length - 1 ? at(j + 1) - at(j) : null), at };
+  }
+  /* whole seconds from the tap times, so the parts always add up to the total */
+  function simHx(m) {
+    const S = simState(m, 0), seg = m.seg.map((g) => ({ ...g, t: null }));
+    S.P.forEach((p, j) => { const t = S.dur(j); if (t == null) return; if (p.rx) seg[p.i].rx = t; else seg[p.i].t = Math.max(1, t); });
+    return { hx: { f: m.f, cat: m.cat, seg }, total: m.taps.length > 1 ? S.at(m.taps.length - 1) : 0 };
+  }
+  /* seconds shown for the running workout (Heute, Training, live) */
+  const draftSec = () => (!draft ? 0 : draft.sim ? simState(draft.sim, Date.now()).total : (Date.now() - draft.start) / 1000);
+
+  const simPhaseName = (m, p) => (p.rx ? T("Roxzone", "Roxzone") : hxLabel(m.seg, p.i));
+  function viewSim(d) {
+    const m = d.sim, S = simState(m, Date.now()), head = `${esc(hxFmt(m.f))}${m.cat ? ` · ${esc(hxCat(m.cat))}` : ""}`;
+    const cur = S.on ? S.P[S.k] : null, next = S.k < 0 ? S.P[0] : S.on ? S.P[S.k + 1] : null, segOf = (p) => m.seg[p.i];
+    const rows = S.P.map((p, j) => { const t = S.dur(j), on = S.on && j === S.k; return `<div class="simrow${p.rx ? " rx" : ""}${on ? " on" : ""}"><span>${esc(simPhaseName(m, p))}${p.rx ? "" : ` <small>${esc(hxSub(segOf(p)))}</small>`}</span><b>${t != null ? clock(t) : on ? "●" : "–"}</b></div>`; }).join("");
+    if (S.done) {
+      const H = simHx(m).hx, st = hxStats(H), kind = m.kind || (m.f === "st" || m.f === "own" ? "Training" : "Simulation");
+      return `<div class="sim done">${backBar()}<span class="label">${head}</span><h1 class="vtitle">${esc(T("Done!", "Geschafft!"))}</h1><div class="simtot">${clock(S.total)}</div>
+        ${st3([T("Running", "Laufen"), st.runN ? clock(st.run) : "–"], [T("Stations", "Stationen"), st.stN ? clock(st.st) : "–"], ["Roxzone", st.rox != null ? clock(st.rox) : "–"])}
+        <div class="seg three" role="group" aria-label="${esc(T("Type", "Art"))}">${SPORTS.hyrox.types.map((k) => `<button data-action="sim-kind" data-arg="${k}" aria-pressed="${k === kind}">${esc(typeName(k))}</button>`).join("")}</div>
+        <button class="addbig" data-action="sim-save">${esc(T("Save", "Speichern"))}</button>
+        <div class="simfoot"><button class="linkbtn" data-action="sim-back">‹ ${esc(T("Undo last tap", "Letzten Tipp zurücknehmen"))}</button><button class="linkbtn danger" data-action="sim-end">${esc(T("Discard", "Verwerfen"))}</button></div>
+        <section class="card simlist">${rows}</section></div>`;
+    }
+    const g = cur && !cur.rx ? segOf(cur) : null;
+    return `<div class="sim">${backBar()}
+      <div class="simtop"><span class="label">${head}</span><div class="simtot" data-simtot role="timer" aria-label="${esc(T("Total time", "Gesamtzeit"))}">${clock(S.total)}</div></div>
+      <div class="simcur${cur && cur.rx ? " rx" : ""}">${cur ? `<span class="label">${esc(cur.rx ? T(`Change to part ${cur.i + 2} of ${m.seg.length}`, `Wechsel zu Abschnitt ${cur.i + 2} von ${m.seg.length}`) : T(`Part ${cur.i + 1} of ${m.seg.length}`, `Abschnitt ${cur.i + 1} von ${m.seg.length}`))}</span><h2>${esc(simPhaseName(m, cur))}</h2><p>${g ? esc(hxSub(g)) : esc(T("On your way to the next part", "Auf dem Weg zum nächsten Abschnitt"))}</p><b class="simseg" data-simseg>${clock(S.part)}</b>`
+        : `<span class="label">${esc(T("Ready?", "Bereit?"))}</span><h2>${esc(simPhaseName(m, next))}</h2><p>${esc(hxSub(segOf(next)))}</p>`}</div>
+      <button class="simgo" data-action="${cur ? "sim-next" : "sim-go"}"><b>${esc(!cur ? T("Go", "Los") : next ? T("Next", "Weiter") : T("Finish", "Ziel"))}</b>${cur && next ? `<small>→ ${esc(simPhaseName(m, next))}${next.rx ? "" : ` · ${esc(hxSub(segOf(next)))}`}</small>` : !cur ? `<small>${esc(T(`${m.seg.length} ${m.seg.length === 1 ? "part" : "parts"}${m.seg.length > 1 ? ` · ${m.rox ? "two taps" : "one tap"} per change` : ""}`, `${m.seg.length} ${m.seg.length === 1 ? "Abschnitt" : "Abschnitte"}${m.seg.length > 1 ? ` · ${m.rox ? "zwei Tipps" : "ein Tipp"} pro Wechsel` : ""}`))}</small>` : ""}</button>
+      <div class="simfoot"><button class="linkbtn" data-action="sim-back"${S.k < 1 ? " disabled" : ""}>‹ ${esc(T("Back", "Zurück"))}</button><button class="linkbtn" data-action="sim-end">${esc(cur ? T("Stop", "Beenden") : T("Discard", "Verwerfen"))}</button></div>
+      <section class="card simlist">${rows}</section></div>`;
+  }
+
+  /* ---------- set up a simulation ---------- */
+  const hxSetup = () => { const h = hxOf(); if (!state.hxs) state.hxs = { f: h.f, cat: h.cat, rox: h.rox, runs: h.runs, w: { ...h.w }, st: h.st.slice(), own: h.own.map((s) => ({ ...s })) }; return state.hxs; };
+  const hxSetupPlan = (x) => hxPlan(x.f, x.w, { st: x.st, runs: x.runs, own: x.own });
+  const hxCatChips = (cur, action) => `<div class="chips" role="group" aria-label="${esc(T("Category", "Kategorie"))}">${HX_CAT.map(([k, n]) => `<button type="button" class="chipbtn" data-action="${action}" data-arg="${k}" aria-pressed="${k === cur}">${esc(n)}</button>`).join("")}</div>`;
+  /* weights per station: official values only for the four singles categories, everything can be typed over */
+  function hxWeightFields(w, kinds, cat, pre) {
+    const list = ["push", "pull", "farm", "lunge", "wall"].filter((k) => kinds.includes(k)); if (!list.length) return "";
+    const off = HX_W[cat], same = off && list.every((k) => w[k] === off[k]);
+    return `<div class="hxw">${list.map((k) => `<label class="field"><span class="hint">${esc(hxName(k))}${HX[k].w === 2 ? ` ${esc(T("(per hand)", "(pro Hand)"))}` : ""}</span><span class="amount"><input inputmode="decimal" autocomplete="off" data-${pre}w="${k}" value="${esc(w[k] ? fmtIn(dispW(w[k])) : "")}" placeholder="–" aria-label="${esc(hxName(k))} ${uW()}"><span>${uW()}</span></span></label>`).join("")}</div>
+      <p class="hint">${esc(off ? (same ? T("Official weights, season 26/27 (sleds included).", "Offizielle Gewichte, Saison 26/27 (mit Schlitten).") : T("Your own weights.", "Deine eigenen Gewichte.")) : cat ? T("For Doubles and Relay it depends on your team. Take over:", "Bei Doubles und Relay kommt es auf euer Team an. Übernehmen:") : T("Pick a category for the official weights – or type your own.", "Wähle eine Kategorie für die offiziellen Gewichte – oder trag eigene ein."))}</p>
+      ${off || !cat ? "" : `<div class="chips">${[["w", "Women"], ["m", cat === "d" ? "Men · Mixed · Women Pro" : "Men"], ...(cat === "d" ? [["mp", "Men Pro"]] : [])].map(([k, n]) => `<button type="button" class="chipbtn" data-action="${pre}-wset" data-arg="${k}">${esc(n)}</button>`).join("")}</div>`}`;
+  }
+  function viewHxSetup() {
+    const x = hxSetup(), plan = hxSetupPlan(x), kinds = plan.map((g) => g.k), half = ["h1", "h2", "half"].includes(x.f), km = plan.filter((g) => g.k === "run").reduce((a, g) => a + g.d, 0) / 1000;
+    const top = half ? "half" : x.f;
+    const own = x.f !== "own" ? "" : `<div class="hxown">${x.own.map((g, i) => `<div class="hxownrow"><span class="no">${i + 1}</span><span class="nm">${esc(hxName(g.k))}</span><span class="amount"><input inputmode="numeric" autocomplete="off" data-hxown="${i}" value="${g.n || g.d}" aria-label="${esc(hxName(g.k))} ${g.n ? esc(T("reps", "Wdh.")) : "m"}"><span>${g.n ? esc(T("reps", "Wdh.")) : "m"}</span></span><button type="button" data-action="hx-own-up" data-arg="${i}" aria-label="${esc(T("Move up", "Nach oben"))}"${i ? "" : " disabled"}>▲</button><button type="button" data-action="hx-own-down" data-arg="${i}" aria-label="${esc(T("Move down", "Nach unten"))}"${i < x.own.length - 1 ? "" : " disabled"}>▼</button><button type="button" data-action="hx-own-del" data-arg="${i}" aria-label="${esc(T("Remove", "Entfernen"))}">✕</button></div>`).join("") || `<p class="hint">${esc(T("Still empty – add the parts in your order.", "Noch leer – füge die Abschnitte in deiner Reihenfolge hinzu."))}</p>`}
+      <select class="psel" id="hxOwnAdd" aria-label="${esc(T("Add a part", "Abschnitt hinzufügen"))}"><option value="">+ ${esc(T("Add a part", "Abschnitt hinzufügen"))}</option>${Object.keys(HX).map((k) => `<option value="${k}">${esc(hxName(k))} · ${esc(hxAmount(HX[k]))}</option>`).join("")}</select>${x.own.length ? "" : `<button type="button" class="btn" data-action="hx-own-full">${esc(T("Start from the full race", "Mit dem ganzen Rennen beginnen"))}</button>`}</div>`;
+    return `${backBar()}<h1 class="vtitle">Simulation</h1>
+      <div class="seg four hxf" role="group" aria-label="Format">${[["full", T("Full", "Ganz")], ["half", T("Half", "Halb")], ["st", T("Stations", "Stationen")], ["own", T("Own", "Eigene")]].map(([k, t]) => `<button data-action="hx-f" data-arg="${k}" aria-pressed="${k === top}">${esc(t)}</button>`).join("")}</div>
+      ${half ? `<div class="seg three" role="group" aria-label="${esc(T("Half", "Halb"))}">${[["h1", "1–4"], ["h2", "5–8"], ["half", T("All halved", "Alles halb")]].map(([k, t]) => `<button data-action="hx-f" data-arg="${k}:" aria-pressed="${k === x.f}">${esc(t)}</button>`).join("")}</div><p class="hint">${esc(x.f === "half" ? T("8 × 500 m and half of every station.", "8 × 500 m und die Hälfte jeder Station.") : T(`4 × 1,000 m with stations ${x.f === "h1" ? "1–4" : "5–8"}.`, `4 × 1.000 m mit den Stationen ${x.f === "h1" ? "1–4" : "5–8"}.`))}</p>` : ""}
+      ${x.f === "st" ? `<div class="chips">${HX_ST.map((k) => `<button type="button" class="chipbtn" data-action="hx-st" data-arg="${k}" aria-pressed="${x.st.includes(k)}">${esc(hxName(k))}</button>`).join("")}</div><label class="check"><input type="checkbox" id="hxRuns"${x.runs ? " checked" : ""}><span>${esc(T("Run 1,000 m before each one", "Vor jeder 1.000 m laufen"))}</span></label>` : ""}
+      ${own}
+      <section class="card"><span class="label">${esc(T("Category", "Kategorie"))}</span>${hxCatChips(x.cat, "hx-cat")}${hxWeightFields(x.w, kinds, x.cat, "hx")}</section>
+      <label class="check"><input type="checkbox" id="hxRox"${x.rox ? " checked" : ""}><span>${esc(T("Measure the changes (Roxzone)", "Wechsel (Roxzone) mitstoppen"))}<br><span class="hint">${esc(T("Two taps per change: one when you leave, one when you start.", "Zwei Tipps pro Wechsel: einer beim Verlassen, einer beim Loslegen."))}</span></span></label>
+      <p class="hint">${plan.length ? `${esc(T(`${plan.length} parts`, `${plan.length} ${plan.length === 1 ? "Abschnitt" : "Abschnitte"}`))}${km ? ` · ${nf.format(km)} km ${esc(T("running", "Laufen"))}` : ""} · ${esc(T("the screen stays on", "der Bildschirm bleibt an"))}` : esc(T("Pick at least one station.", "Wähle mindestens eine Station."))}</p>
+      <button class="addbig" data-action="hx-start"${plan.length ? "" : ' disabled style="opacity:.4"'}><span aria-hidden="true">▶</span>${esc(T("To the stopwatch", "Zur Stoppuhr"))}</button>`;
+  }
+
+  /* ---------- one session: analysis ---------- */
+  function viewHx(v) {
+    const s = sessionById(v.p); if (!hasHx(s)) return `${backBar()}${emptyBox(T("Not found", "Nicht gefunden"), "")}`;
+    const hx = s.hx, st = hxStats(hx), P = hxPeers(s), M = hxMost(s), B = hxBests(s.id), un = st.full && s.dur ? s.dur - st.sum : 0;
+    const part = (n, all) => (n < all ? ` <small>${esc(T(`${n} of ${all}`, `${n} von ${all}`))}</small>` : "");
+    const stat = (l, val) => `<div class="stat"><span class="label">${esc(l)}</span><span class="v">${val}</span></div>`;
+    const tot = Math.max(1, st.sum), bar = st.sum ? `<div class="hxbar" aria-hidden="true">${hx.seg.map((g) => `${g.t ? `<i class="${g.k === "run" ? "r" : "s"}" style="flex:${(g.t / tot).toFixed(4)}"></i>` : ""}${g.rx ? `<i class="x" style="flex:${(g.rx / tot).toFixed(4)}"></i>` : ""}`).join("")}</div><div class="legend"><span><i class="hxl r"></i>${esc(T("Running", "Laufen"))}</span><span><i class="hxl s"></i>${esc(T("Stations", "Stationen"))}</span>${st.rox != null && hx.rox == null ? `<span><i class="hxl x"></i>Roxzone</span>` : ""}</div>` : "";
+    const runs = st.runs.filter((r) => r.pace), f = st.runs[0], l = st.runs[st.runs.length - 1], fade = st.runs.length > 1 && f.pace && l.pace ? l.pace - f.pace : null, mx = Math.max(1, ...runs.map((r) => r.pace)), mn = Math.min(...runs.map((r) => r.pace));
+    const paceCard = !runs.length ? "" : `<section class="card"><span class="label">${esc(T("Pace per run", "Tempo pro Lauf"))}</span>
+      <div class="hxruns">${st.runs.map((r, i) => `<div><span>${i + 1}</span><i style="--w:${r.pace ? (0.35 + 0.65 * (mx > mn ? (r.pace - mn) / (mx - mn) : 0.5)).toFixed(3) : 0}"></i><b>${r.pace ? esc(paceTxt(r.pace)) : "–"}</b></div>`).join("")}</div>
+      ${fade != null ? `<p>${esc(Math.abs(fade) < 1 ? T(`Run 1 to run ${st.runs.length}: the same pace.`, `Von Lauf 1 zu Lauf ${st.runs.length}: gleiches Tempo.`) : T(`Run 1 to run ${st.runs.length}: ${hxDelta(Math.round(fade))} per km (${fade > 0 ? "+" : "−"}${nf0.format(Math.abs(fade / f.pace) * 100)} %).`, `Von Lauf 1 zu Lauf ${st.runs.length}: ${hxDelta(Math.round(fade))} pro km (${fade > 0 ? "+" : "−"}${nf0.format(Math.abs(fade / f.pace) * 100)} %).`))}</p>` : ""}</section>`;
+    const cmpCol = (o) => { const q = o && hxStats(o.hx); return o ? { tot: o.dur, run: q.run, st: q.st, rox: q.rox } : null; }, L = cmpCol(P.last), Q = P.best && (!P.last || P.best.id !== P.last.id) ? cmpCol(P.best) : null;
+    const cmpRow = (n, a, k) => `<div class="kpirow"><span class="k">${esc(n)}</span><span class="v"><b>${a != null && a > 0 ? clock(a) : "–"}</b></span><span class="dl2">${[L, Q].filter(Boolean).map((c) => `<small class="${a > 0 && c[k] > 0 && a < c[k] ? "pos" : ""}">${a > 0 && c[k] > 0 ? hxDelta(a - c[k]) : "–"}</small>`).join("")}</span></div>`;
+    const cmp = !L && !Q ? "" : `<section class="card cmpcard hxcmp"><span class="label">${esc(T("Same simulation", "Gleiche Simulation"))}</span><p class="hint">${[L ? `${T("last", "letzte")} ${dayTxt(P.last.date)}: ${clock(P.last.dur)}` : "", Q ? `${T("best", "beste")} ${dayTxt(P.best.date)}: ${clock(P.best.dur)}` : L && P.best && P.best.id === P.last.id ? T("also your best one", "zugleich deine beste") : ""].filter(Boolean).map(esc).join(" · ")}</p>
+      <div class="kpis"><div class="kpirow head"><span class="k"></span><span class="v"></span><span class="dl2">${[L ? T("vs. last", "zur letzten") : "", Q ? T("vs. best", "zur besten") : ""].filter(Boolean).map((t) => `<small>${esc(t)}</small>`).join("")}</span></div>
+      ${cmpRow(T("Total", "Gesamt"), st.full ? s.dur : null, "tot")}${st.runN ? cmpRow(T("Running", "Laufen"), st.runT === st.runN ? st.run : null, "run") : ""}${st.stN ? cmpRow(T("Stations", "Stationen"), st.stT === st.stN ? st.st : null, "st") : ""}${st.rox != null ? cmpRow("Roxzone", st.rox, "rox") : ""}</div></section>`;
+    const most = !st.stT ? "" : `<section class="card"><span class="label">${esc(T("Most to gain here", "Hier liegt am meisten drin"))}</span><p style="color:var(--ink)">${M.top ? `<b>${esc(hxName(M.top.g.k))}</b> – ${esc(T(`${clock(M.top.d)} slower than your own best (${clock(M.top.best.t)}, ${dayTxt(M.top.best.date)}).`, `${clock(M.top.d)} langsamer als deine eigene Bestzeit (${clock(M.top.best.t)}, ${dayTxt(M.top.best.date)}).`))}` : esc(M.any ? T("No station was slower than your own best. Strong!", "Keine Station war langsamer als deine eigene Bestzeit. Stark!") : T("No comparison yet – next time with the same distance and weight you'll see it here.", "Noch kein Vergleich – beim nächsten Mal mit gleicher Distanz und gleichem Gewicht siehst du es hier."))}</p></section>`;
+    const list = hx.seg.map((g, i) => { const b = B.get(hxPartKey(g)), d = g.t && b ? g.t - b.t : null; return `<div class="kpirow"><span class="k">${esc(hxLabel(hx.seg, i))}<small>${esc(hxSub(g))}${g.rx != null ? ` · ${esc(T("change", "Wechsel"))} ${clock(g.rx)}` : ""}</small></span><span class="v"><b>${g.t ? clock(g.t) : "–"}</b></span><span class="dl ${d != null && d < 0 ? "up" : ""}">${d == null ? "" : d < 0 ? `🏆 ${hxDelta(d)}` : hxDelta(d)}</span></div>`; }).join("");
+    return `${backBar()}
+      <span class="label">${esc(dayTxt(s.date))}${s.time ? ` · ${esc(s.time)}` : ""}${hx.cat ? ` · ${esc(hxCat(hx.cat))}` : ""}</span>
+      <h1 class="vtitle">${esc(s.kind ? typeName(s.kind) : "Hyrox")}</h1>
+      <div class="simtot">${clock(s.dur)}</div><p class="hint" style="margin:0">${esc(hxFmt(hx.f))}${s.rpe ? ` · RPE ${s.rpe}` : ""}</p>
+      <div class="stats">${stat(T("Running", "Laufen"), st.runT ? clock(st.run) + part(st.runT, st.runN) : "–")}${stat(T("Stations", "Stationen"), st.stT ? clock(st.st) + part(st.stT, st.stN) : "–")}${stat("Roxzone", st.rox != null ? clock(st.rox) : "–")}</div>
+      ${bar}${un > 0 ? `<p class="hint">${esc(T(`${clock(un)} of the total time isn't assigned to a part.`, `${clock(un)} der Gesamtzeit sind keinem Abschnitt zugeordnet.`))}</p>` : ""}
+      ${most}${cmp}${paceCard}
+      <section class="card hxparts"><span class="label">${esc(T("Parts", "Abschnitte"))} · ${esc(T("vs. your best so far", "zu deiner Bestzeit"))}</span><div class="kpis">${list}</div></section>
+      ${s.note ? `<section class="card"><span class="label">${esc(T("Note", "Notiz"))}</span><p style="color:var(--ink)">${esc(s.note)}</p></section>` : ""}
+      <div class="btnrow"><button class="btn grow1" data-action="act-edit" data-arg="${esc(s.id)}">${esc(T("Edit", "Bearbeiten"))}</button><button class="btn" data-action="hx-again" data-arg="${esc(s.id)}">${esc(T("Do it again", "Nochmal machen"))}</button></div>`;
+  }
+
+  /* ---------- Hyrox page: buttons, station bests ---------- */
+  function hxSportTop() {
+    const live = draft && draft.sim, G = hxOf().goal;
+    return `<div class="hxtop"><button class="addbig" data-action="${live ? "resume" : "hx-setup"}"><span aria-hidden="true">▶</span>${esc(live ? T("Resume", "Weiter") : T("Start simulation", "Simulation starten"))}</button>
+      <div class="altrow"><button class="linkbtn" data-action="act-new" data-arg="hyrox">${esc(T("Log afterwards", "Nachträglich eintragen"))}</button><button class="linkbtn" data-action="hx-goal">${esc(G ? T(`Target ${clock(G.T)}`, `Zielzeit ${clock(G.T)}`) : T("Target time", "Zielzeit-Rechner"))} ›</button></div></div>`;
+  }
+  function hxStationBests() {
+    const best = {}; for (const s of db.sessions) if (hasHx(s)) for (const g of s.hx.seg) { if (!g.t || (g.n || g.d) !== (HX[g.k].n || HX[g.k].d)) continue; const b = best[g.k]; if (!b || g.t < b.t) best[g.k] = { t: g.t, date: s.date, w: g.w }; }
+    return ["run", ...HX_ST].filter((k) => best[k]).map((k) => recLine(`${hxName(k)} ${hxAmount(HX[k])}${best[k].w ? ` · ${hxWeight({ k, w: best[k].w })}` : ""}`, clock(best[k].t), best[k].date)).join("");
+  }
+
+  /* ---------- target time: running + stations + changes = target, always ---------- */
+  /* starting split: your own last full simulation – without one simply half running, 7 % changes, the rest evenly over the stations */
+  function hxGoalStart(T0) {
+    const own = db.sessions.filter((s) => hasHx(s) && s.hx.f === "full" && hxStats(s.hx).full).sort((a, b) => hxTime(b).localeCompare(hxTime(a)))[0];
+    let sh; if (own) { const q = hxStats(own.hx), rx = q.rox != null ? q.rox : Math.max(0, own.dur - q.sum), all = q.run + q.st + rx; sh = { rx: rx / all, st: own.hx.seg.filter((g) => g.k !== "run").map((g) => g.t / all) }; }
+    else sh = { rx: 0.07, st: Array(8).fill(0.43 / 8) };
+    return { T: T0, st: sh.st.map((x) => Math.round(x * T0)), rx: Math.round(sh.rx * T0), own: own || null };
+  }
+  const hxGoalRun = (G) => G.T - G.rx - G.st.reduce((a, b) => a + b, 0);
+  const HX_MINRUN = 8 * 120, HX_MINST = 20;
+  /* change one block; the balance goes to running (or, when running changes, evenly in proportion to the stations) */
+  function hxGoalShift(G, what, d) {
+    const g = { T: G.T, st: G.st.slice(), rx: G.rx };
+    const spread = (sum) => { const old = g.st.reduce((a, b) => a + b, 0) || 1, raw = g.st.map((x) => Math.max(HX_MINST, (x / old) * sum)), fl = raw.map(Math.floor); let rest = Math.round(sum) - fl.reduce((a, b) => a + b, 0); const ord = raw.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]); for (let k = 0; rest > 0 && k < 800; k++, rest--) fl[ord[k % 8][1]]++; for (let k = 0; rest < 0 && k < 800; k++) { const i = ord[k % 8][1]; if (fl[i] > HX_MINST) { fl[i]--; rest++; } } g.st = fl; };
+    if (what === "rx") g.rx = Math.max(0, g.rx + d);
+    else if (what === "run") spread(g.st.reduce((a, b) => a + b, 0) - d);
+    else if (what === "st") spread(g.st.reduce((a, b) => a + b, 0) + d);
+    else g.st[+what] = Math.max(HX_MINST, g.st[+what] + d);
+    return hxGoalRun(g) >= HX_MINRUN && g.st.every((x) => x >= HX_MINST) ? g : null;
+  }
+  function viewHxGoal() {
+    const G = hxOf().goal, base = G ? hxGoalStart(G.T) : null;
+    const row = (k, name, sec, sub, step, lab) => `<div class="hxgrow"><span class="k"><b>${esc(name)}</b><small>${esc(sub)}</small></span><button type="button" class="stp" data-action="hx-g" data-arg="${k}:-${step}" aria-label="${esc(name)} −${lab}">−</button><b class="val">${clock(sec)}</b><button type="button" class="stp" data-action="hx-g" data-arg="${k}:${step}" aria-label="${esc(name)} +${lab}">+</button></div>`;
+    let body = "";
+    if (G) {
+      const run = hxGoalRun(G), st = G.st.reduce((a, b) => a + b, 0), sum = run + st + G.rx;
+      body = `<section class="card hxg">
+        ${row("run", T("Running", "Laufen"), run, T(`8 × 1,000 m · ${paceTxt(run / 8)}`, `8 × 1.000 m · ${paceTxt(run / 8)}`), 8, "1 s/km")}
+        ${row("st", T("Stations", "Stationen"), st, T(`Ø ${clock(st / 8)} each`, `Ø ${clock(st / 8)} pro Station`), 16, "16 s")}
+        ${row("rx", T("Changes (Roxzone)", "Wechsel (Roxzone)"), G.rx, T(`Ø ${clock(G.rx / 15)} per change`, `Ø ${clock(G.rx / 15)} pro Wechsel`), 15, "15 s")}
+        <div class="hxgsum"><span>${esc(T("Total", "Summe"))}</span><b id="hxgSum">${clock(sum)}</b></div>
+        <p class="hint">${esc(T("Change stations or changes and the running pace adapts. Change running and the stations adapt. The total always stays your target.", "Änderst du Stationen oder Wechsel, passt sich das Lauftempo an. Änderst du das Laufen, passen sich die Stationen an. Die Summe bleibt immer deine Zielzeit."))}</p></section>
+        <details class="more" id="hxgMore"${state.hxgOpen ? " open" : ""}><summary>${esc(T("Per station", "Pro Station"))}</summary><section class="card hxg">${HX_ST.map((k, i) => row(String(i), hxName(k), G.st[i], hxAmount(HX[k]), 5, "5 s")).join("")}</section></details>
+        <p class="hint">${esc(base && base.own ? T(`A guide. The starting split comes from your simulation on ${dateFmt.format(isoDate(base.own.date))}.`, `Nur zur Orientierung. Die Startaufteilung kommt aus deiner Simulation vom ${dateFmt.format(isoDate(base.own.date))}.`) : T("A guide. The starting split is a simple rule of thumb (half running, the stations all equal), no statistics. After your first full simulation PFT uses your own times.", "Nur zur Orientierung. Die Startaufteilung ist eine einfache Rechenhilfe (halb Laufen, alle Stationen gleich), keine Statistik. Nach deiner ersten ganzen Simulation nimmt PFT deine eigenen Zeiten."))}</p>
+        <div class="btnrow"><button class="btn" data-action="hx-g-reset">${esc(T("Split again", "Neu aufteilen"))}</button><button class="btn" data-action="hx-g-clear">${esc(T("Remove target", "Zielzeit entfernen"))}</button></div>`;
+    }
+    return `${backBar()}<h1 class="vtitle">${esc(T("Target time", "Zielzeit"))}</h1>
+      <form class="hxgin" id="hxgForm" novalidate><label class="field"><span class="hint">${esc(T("For the full race, e.g. 1:20:00", "Für das ganze Rennen, z. B. 1:20:00"))}</span><input id="hxgT" inputmode="numeric" autocomplete="off" value="${G ? clock(G.T) : ""}" placeholder="1:20:00"></label><button type="submit" class="btn primary">${esc(T("Split it", "Aufteilen"))}</button></form><p class="err" id="hxgErr" role="alert"></p>
+      ${body}`;
+  }
+
+  /* ---------- report + PDF: the best simulation or race of the period that has times ---------- */
+  function hxReport(from, to) {
+    const L = db.sessions.filter((s) => hasHx(s) && s.date >= from && s.date <= to && s.kind !== "Training" && hxStats(s.hx).full); if (!L.length) return null;
+    const s = L.reduce((a, x) => (["full"].includes(x.hx.f) && a.hx.f !== "full" ? x : a.hx.f === "full" && x.hx.f !== "full" ? a : x.dur < a.dur ? x : a)), st = hxStats(s.hx), r = st.runs, fade = r.length > 1 && r[0].pace && r[r.length - 1].pace ? r[r.length - 1].pace - r[0].pace : null;
+    return { s, st, n: L.length, fade, peers: hxPeers(s), parts: s.hx.seg.map((g, i) => ({ name: hxLabel(s.hx.seg, i), sub: hxSub(g), t: g.t, run: g.k === "run" })) };
+  }
+
+
+  /* ================= 2.1 · Week plan ================= */
+  const planOf = () => (db.settings.plan = db.settings.plan || cleanPlan(null));
+  /* an entry only counts while its plan still exists and its sport is switched on */
+  const dayOk = (e) => { if (!e) return null; if (e.t === "tpl") { const t = tplById(e.id); return t && t.items.length ? e : null; } return areaOn(e.k) ? e : null; };
+  const planOn = () => planOf().days.some(dayOk);
+  const dayName = (e) => (!e ? T("Rest day", "Ruhetag") : e.t === "tpl" ? (tplById(e.id) || {}).name || T("Workout", "Training") : e.kind && !(e.k === "hyrox" && e.kind === "Training") ? `${sportName(e.k)} · ${typeName(e.kind)}` : sportName(e.k));
+  const wdS = (i) => WD_SHORT()[i], wdL = (i) => WD_LONG()[i];
+  const planMv = (ws) => { const w = planOf().wk; return w && w.ws === ws ? w.mv : {}; };
+  /* this week: every entry with the day it is on now, done or not */
+  function planWeek(today) {
+    today = today || todayISO(); const ws = weekStart(today), mv = planMv(ws), td = daysBetween(ws, today), P = planOf();
+    const L = P.days.map((e, i) => ({ i, e: dayOk(e), day: mv[i] == null ? i : mv[i], moved: Number.isInteger(mv[i]) && mv[i] !== i })).filter((q) => q.e);
+    const ses = db.sessions.filter((s) => s.date >= ws && s.date <= addDays(ws, 6)).map((s) => ({ s, d: daysBetween(ws, s.date), used: false }));
+    const fits = (q, s, same) => (q.e.t === "tpl" ? s.tpl === q.e.id || (same && isLift(s)) : s.sport === q.e.k);
+    const live = L.filter((q) => q.day !== "x").sort((a, b) => a.day - b.day);
+    const take = (q, f) => { const h = ses.find((z) => !z.used && f(z)); if (h) { h.used = true; q.done = h.s; } };
+    for (const q of live) take(q, (z) => z.d === q.day && fits(q, z.s, false));          // on its day, exactly this one
+    for (const q of live) if (!q.done) take(q, (z) => z.d === q.day && fits(q, z.s, true)); // … or another strength workout that day
+    for (const q of live) if (!q.done) take(q, (z) => fits(q, z.s, false));              // … or on another day of the week
+    const todays = live.filter((q) => q.day === td).sort((a, b) => (b.moved ? 1 : 0) - (a.moved ? 1 : 0)), late = live.filter((q) => q.day < td && !q.done);
+    const w = P.wk && P.wk.ws === ws ? P.wk : null;
+    return { ws, td, L, todays, open: todays.filter((q) => !q.done), missed: late.filter((q) => !w || w.seen == null || q.day > w.seen).pop() || null };
+  }
+  /* leg day right before something hard for the legs */
+  function legSets(t) { let l = 0, all = 0; for (const it of t.items) { const g = exOf(it.ex).group, n = it.sets || 0; all += n; if (g === "Beine" || g === "Po") l += n; } return { l, all }; }
+  const isLegDay = (e) => { if (!e || e.t !== "tpl") return false; const t = tplById(e.id); if (!t) return false; const { l, all } = legSets(t); return l >= 5 || (l > 0 && l / all >= 0.5); };
+  const isLegHard = (e) => !!e && e.t === "sport" && ((e.k === "run" && ["Intervalle", "Langer Lauf", "Wettkampf"].includes(e.kind)) || (e.k === "hyrox" && ["Simulation", "Wettkampf"].includes(e.kind)) || (e.k === "fb" && e.kind === "Spiel"));
+  function legHints() {
+    const W = planWeek(), byDay = Array.from({ length: 7 }, () => []); for (const q of W.L) if (q.day !== "x") byDay[q.day].push(q.e);
+    const out = [], std = planOf().days.map(dayOk);
+    const pair = (a, b, i, j) => out.push(T(`${wdL(i)} ${dayName(a)}, ${wdL(j)} ${dayName(b)}: your legs may still be tired. Just a hint.`, `${wdL(i)} ${dayName(a)}, ${wdL(j)} ${dayName(b)}: Die Beine sind dann vielleicht noch müde. Nur ein Hinweis.`));
+    for (let i = 0; i < 6; i++) for (const a of byDay[i]) for (const b of byDay[i + 1]) if (isLegDay(a) && isLegHard(b)) pair(a, b, i, i + 1);
+    if (isLegDay(std[6]) && isLegHard(std[0])) pair(std[6], std[0], 6, 0);
+    return out;
+  }
+  const planVal = (e) => (!e ? "" : e.t === "tpl" ? `t:${e.id}` : `s:${e.k}:${e.kind || ""}`);
+  function planOptions(e) {
+    const cur = planVal(e), o = (v, t) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(t)}</option>`;
+    const tp = activeTpls(), sp = ["run", "hyrox", "fb", "other"].filter(sportOn), miss = e && !dayOk(e);
+    return o("", T("Rest day", "Ruhetag")) + (miss ? o(cur, T("(no longer there)", "(gibt es nicht mehr)")) : "") + (liftOn() && tp.length ? `<optgroup label="${esc(T("Plans", "Pläne"))}">${tp.map((t) => o(`t:${t.id}`, t.name || T("Untitled", "Ohne Namen"))).join("")}</optgroup>` : "")
+      + (areaOn("cali") ? o("s:cali:", "Calisthenics") : "") + sp.map((k) => (SPORTS[k].types ? `<optgroup label="${esc(sportName(k))}">${SPORTS[k].types.map((t) => o(`s:${k}:${t}`, `${sportName(k)} · ${typeName(t)}`)).join("")}</optgroup>` : o(`s:${k}:`, sportName(k)))).join("");
+  }
+  function viewWeek() {
+    const P = planOf(), W = planWeek(), on = planOn(), hints = on ? legHints() : [];
+    const rows = P.days.map((e, i) => {
+      const q = W.L.find((z) => z.i === i), left = q && q.day === "x", into = W.L.filter((z) => z.i !== i && z.day === i);
+      const st = !q ? "" : left ? `<span>${esc(T("left out this week", "diese Woche ausgelassen"))}</span><button type="button" class="linkbtn" data-action="wk-undo" data-arg="${i}">${esc(T("Undo", "Rückgängig"))}</button>`
+        : q.done ? `<span class="pos">✓ ${esc(T("done", "geschafft"))}${q.done.date !== addDays(W.ws, i) ? ` (${esc(wdS(daysBetween(W.ws, q.done.date)))})` : ""}</span>`
+          : `<span>${q.moved ? esc(T(`this week on ${wdL(q.day)}`, `diese Woche am ${wdL(q.day)}`)) : i === W.td ? esc(T("today", "heute")) : ""}</span>${q.moved ? `<button type="button" class="linkbtn" data-action="wk-undo" data-arg="${i}">${esc(T("Undo", "Rückgängig"))}</button>` : `<button type="button" class="linkbtn" data-action="wk-move" data-arg="${i}">${esc(T("Move", "Verschieben"))}</button>`}`;
+      return `<div class="wkrow${i === W.td ? " today" : ""}"><span class="wd">${esc(wdS(i))}<small>${+addDays(W.ws, i).slice(8)}.</small></span><div class="wkm"><select class="psel wksel" data-wk="${i}" aria-label="${esc(wdL(i))}">${planOptions(e)}</select>${st ? `<div class="wkst">${st}</div>` : ""}${into.map((z) => `<div class="wkst"><span>+ ${esc(dayName(z.e))} (${esc(T("from", "von"))} ${esc(wdS(z.i))})${z.done ? " ✓" : ""}</span></div>`).join("")}</div></div>`;
+    }).join("");
+    return `${backBar()}<h1 class="vtitle">${esc(T("Week plan", "Wochenplan"))}</h1>
+      <p class="hint">${esc(T("Optional. Pick something for each day – Today then starts with it. “Move” only changes this week.", "Freiwillig. Wähle pro Tag etwas aus – „Heute“ startet dann genau das. „Verschieben“ ändert nur diese Woche."))}</p>
+      ${!activeTpls().length && liftOn() ? `<p class="hint">${esc(T("Build a workout under Training first, then you can plan it here.", "Leg unter Training zuerst einen Plan an, dann kannst du ihn hier einplanen."))}</p>` : ""}
+      <section class="wklist">${rows}</section>
+      ${hints.map((h) => `<p class="wkhint">${esc(h)}</p>`).join("")}
+      ${on ? `<div class="btnrow"><button class="btn" data-action="wk-clear">${esc(T("Clear the week plan", "Wochenplan leeren"))}</button></div>` : ""}`;
+  }
+  /* card under Training */
+  function weekCard() {
+    if (!planOn()) return `<button class="row nobadge wkcard" data-action="wk-open"><span class="main"><span class="t1">${esc(T("Week plan", "Wochenplan"))}</span><span class="t2">${esc(T("Mo–Su, optional – Today then starts the right thing", "Mo–So, freiwillig – „Heute“ startet dann das Richtige"))}</span></span><span class="val"></span><span class="chev" aria-hidden="true">›</span></button>`;
+    const W = planWeek(), at = (i) => W.L.filter((q) => q.day === i);
+    return `<button class="wkmini" data-action="wk-open" aria-label="${esc(T("Open week plan", "Wochenplan öffnen"))}"><span class="wkmt"><b>${esc(T("Week plan", "Wochenplan"))}</b><span class="chev" aria-hidden="true">›</span></span><span class="wkd">${Array.from({ length: 7 }, (_, i) => { const L = at(i), q = L[0]; return `<span class="${i === W.td ? "today" : ""}${q ? "" : " rest"}"><small>${esc(wdS(i))}</small><i style="--c:${q ? (q.e.t === "tpl" ? SPORTS.gym.color : SPORTS[q.e.k].color) : "transparent"}">${q ? (L.every((z) => z.done) ? "✓" : "") : "–"}</i><em>${esc(q ? (q.e.t === "tpl" ? (tplById(q.e.id).name || "?") : sportName(q.e.k)) : "")}</em></span>`; }).join("")}</span></button>`;
+  }
+  /* Heute: main button from the week plan. null = no week plan, everything as before */
+  function hubPlanMain(link) {
+    if (!planOn()) return null; const W = planWeek(), q = W.open[0];
+    const other = link("start", "", T("other workout", "anderes Training")), move = q ? link("wk-move", String(q.i), T("Move", "Verschieben") + " ›") : "";
+    if (!q) {
+      const done = W.todays.filter((z) => z.done);
+      return { html: `<div class="restday${done.length ? " done" : ""}"><b>${esc(done.length ? T("Done for today", "Heute geschafft") : T("Rest day today", "Heute Ruhetag"))}</b><small>${esc(done.length ? done.map((z) => dayName(z.e)).join(", ") : nextPlanned(W))}</small></div><div class="altrow">${link("start", "", done.length ? T("train once more", "noch ein Training") : T("train anyway", "trotzdem trainieren"))}${link("wk-open", "", T("Week plan", "Wochenplan") + " ›")}</div>` };
+    }
+    if (q.e.t === "tpl") return { tpl: tplById(q.e.id), alt: other + move };
+    const k = q.e.k, sim = k === "hyrox" && (q.e.kind === "Simulation" || q.e.kind === "Wettkampf"), sub = q.e.kind && k !== "other" ? typeName(q.e.kind) : T("from your week plan", "aus deinem Wochenplan");
+    const act = k === "cali" ? ["start-cali", "", T("Start Calisthenics", "Calisthenics starten")] : sim ? ["hx-setup", "", T("Start simulation", "Simulation starten")] : ["wk-log", `${k}:${q.e.kind || ""}`, logSport(k)];
+    return { html: `<button class="addbig next" data-action="${act[0]}" data-arg="${esc(act[1])}"><span aria-hidden="true">${k === "cali" || sim ? "▶" : "+"}</span><span class="rs"><span>${esc(act[2])}</span><small>${esc(k === "cali" ? T("from your week plan", "aus deinem Wochenplan") : sim ? "Hyrox" : sub)}</small></span></button><div class="altrow">${other}${move}</div>` };
+  }
+  function nextPlanned(W) { const n = W.L.filter((q) => q.day !== "x" && q.day > W.td && !q.done).sort((a, b) => a.day - b.day)[0]; return n ? T(`Next: ${dayName(n.e)} on ${wdL(n.day)}`, `Als Nächstes: ${dayName(n.e)} am ${wdL(n.day)}`) : T("Recovery is part of training.", "Erholung gehört dazu."); }
+  function missedHTML() {
+    if (!planOn()) return ""; const m = planWeek().missed; if (!m) return "";
+    return `<div class="notice missed"><span>${esc(T(`${dayName(m.e)} from ${wdL(m.day)} is still open.`, `${dayName(m.e)} vom ${wdL(m.day)} ist noch offen.`))}</span><span class="mbs"><button type="button" class="linkbtn" data-action="wk-today" data-arg="${m.i}">${esc(T("Move to today", "Auf heute verschieben"))}</button><button type="button" class="linkbtn" data-action="wk-skip" data-arg="${m.i}">${esc(T("leave out", "auslassen"))}</button></span></div>`;
+  }
+
+  /* ================= 2.1 · Share a plan ================= */
+  const APP_URL = "https://marc-283.github.io/PFT/";
+  const planLink = (t) => `${NATIVE || !/^https?:$/.test(location.protocol) ? APP_URL : location.origin + location.pathname.replace(/index\.html$/, "")}#plan=${b64u(JSON.stringify(planPayload(t)))}`;
+  const sameItems = (a, b) => a.length === b.length && a.every((x, i) => x.ex === b[i].ex && (x.sets || 3) === (b[i].sets || 3) && String(x.reps || "") === String(b[i].reps || "") && (x.lv == null ? 0 : +x.lv) === (b[i].lv == null ? 0 : +b[i].lv) && (x.rest == null ? -1 : +x.rest) === (b[i].rest == null ? -1 : +b[i].rest) && !!x.ss === !!b[i].ss);
+  /* exercise in this app: built-in, one of your own with the same name and kind – or still to be created */
+  const ownMatch = (o) => { const k = keyName(o.n); for (const x of EX.values()) if (!x.hidden && x.kind === o.k && (keyName(x.de) === k || keyName(x.en) === k)) return x.id; return null; };
+  function planResolve(plan) { let miss = 0; const items = plan.items.map((it) => { const { own, ...r } = it, id = it.ex || ownMatch(own); if (!id) miss++; return { ...r, ex: id || "new:" + keyName(own.n) }; }); const news = new Set(items.filter((i) => i.ex.startsWith("new:")).map((i) => i.ex)); const twin = miss ? null : db.templates.find((t) => (t.name || "").trim() === plan.name && sameItems(t.items, items)); return { items, news: news.size, twin }; }
+  function planPreviewHTML(plan) {
+    const R = planResolve(plan);
+    return `<div class="planpv">${plan.items.map((it) => { const x = it.ex ? exOf(it.ex) : null, id = it.ex || ownMatch(it.own), nm = x ? exName(x) : it.own.n; return `<div><span><b>${esc(nm)}</b>${it.ss ? ` <small class="tag">${esc(T("Superset", "Supersatz"))}</small>` : ""}${!id ? ` <small class="tag attn">${esc(T("new", "neu"))}</small>` : ""}<small>${esc([x && it.lv != null ? lvName(x, it.lv) : "", it.rest != null ? `${T("rest", "Pause")} ${restTxt(it.rest)}` : ""].filter(Boolean).join(" · "))}</small></span><b>${it.sets} × ${esc(it.reps || "–")}</b></div>`; }).join("")}</div>
+      ${R.news ? `<p class="hint">${esc(T(`${pl(R.news, "exercise")} will be added to your exercises.`, `${R.news} ${R.news === 1 ? "Übung wird" : "Übungen werden"} neu angelegt.`))}</p>` : ""}
+      <p class="hint">${esc(T("Contains no weights and no personal data.", "Enthält keine Gewichte und keine persönlichen Daten."))}</p>`;
+  }
+
+
+  /* ================= 2.1 · Starting value for the calorie goal (optional) =================
+     Mifflin-St Jeor (1990): 10 × kg + 6.25 × cm − 5 × age + 5 (male) / − 161 (female); no answer → the mean (− 78).
+     × activity (PAL, DGE reference values). Rough: ± 10 %. Only from 18, same limits as the adaptive goal, only used when you confirm. */
+  const PALS = [[1.4, "Mostly sitting", "Meist sitzend"], [1.6, "Sitting, some walking", "Sitzend, etwas auf den Beinen"], [1.8, "Mostly on my feet", "Viel auf den Beinen"], [2.0, "Hard physical work", "Körperlich schwere Arbeit"]];
+  const kstOf = () => { if (!state.kst) { const b = db.settings.body || {}, y = new Date().getFullYear(); state.kst = { h: b.h || "", age: b.by ? y - b.by : "", sex: b.sex || "", pal: b.pal || 1.6, sport: b.sport !== false }; } return state.kst; };
+  /* the limits of the adaptive goal, for any need: at most 0.7 % of your weight a week, at most 20 % below, 1,200–5,000 kcal */
+  function kGoalFrom(tdee, G, cw) {
+    let pace = !G.mode || G.mode === "keep" ? 0 : +G.pace || 0.5; if (G.mode === "lose" && cw) pace = Math.min(pace, cw * 0.007);
+    let kcal = G.mode === "lose" ? tdee - (pace * 7700) / 7 : G.mode === "gain" ? tdee + (pace * 7700) / 7 : tdee; if (G.mode === "lose") kcal = Math.max(kcal, tdee * 0.8);
+    return { pace, kcal: Math.round(Math.min(5000, Math.max(1200, kcal)) / 50) * 50 };
+  }
+  function kStart(x, G) {
+    const h = +x.h, age = +x.age, cw = curWeight();
+    if (!cw) return { err: "w" }; if (!x.h || !x.age) return { err: "" };
+    if (!(age >= 18)) return { err: "age" }; if (!(h >= 120 && h <= 230) || age > 100) return { err: "val" };
+    if (G.mode === "lose" && cw / (h / 100) ** 2 < 18.5) return { err: "low" };
+    const ree = 10 * cw + 6.25 * h - 5 * age + (x.sex === "m" ? 5 : x.sex === "f" ? -161 : -78), pal = PALS.some((p) => p[0] === +x.pal) ? +x.pal : 1.6, tdee = ree * pal, r = (v) => Math.round(v / 50) * 50;
+    return { tdee, lo: r(tdee * 0.9), hi: r(tdee * 1.1), ...kGoalFrom(tdee, G, cw) };
+  }
+  function kStartOut() {
+    const G = db.settings.kGoal || {}, R = kStart(kstOf(), G);
+    if (R.err != null) return `<p class="hint">${esc(({ w: T("Log your weight first (Progress → Body).", "Trag zuerst dein Gewicht ein (Fortschritt → Körper)."), age: T("PFT only offers a starting value from the age of 18. Growing bodies need more than a formula knows – better ask a doctor or dietitian.", "Einen Startwert gibt PFT erst ab 18. Wer noch wächst, braucht mehr, als eine Formel weiß – frag lieber eine Ärztin, einen Arzt oder eine Ernährungsberatung."), val: T("Please check height and age.", "Bitte Größe und Alter prüfen."), low: T("At your height and weight PFT doesn't suggest a deficit.", "Bei deiner Größe und deinem Gewicht schlägt PFT kein Defizit vor."), "": T("Enter height and age.", "Trag Größe und Alter ein.") })[R.err])}</p>`;
+    const goal = G.mode === "lose" ? T("lose", "Abnehmen") : G.mode === "gain" ? T("gain", "Zunehmen") : T("keep", "Halten");
+    return `<p style="color:var(--ink)">${esc(T(`Your need is roughly ${nf0.format(R.lo)}–${nf0.format(R.hi)} kcal a day.`, `Dein Bedarf liegt grob bei ${nf0.format(R.lo)}–${nf0.format(R.hi)} kcal am Tag.`))}</p><p style="color:var(--ink)">${esc(T(`Starting value for “${goal}”: `, `Startwert für „${goal}“: `))}<b>${nf0.format(R.kcal)} kcal</b></p>
+      <p class="hint">${esc(T("Starting value – replaced by your real data after 14 complete days.", "Startwert, wird nach 14 vollständigen Tagen durch deine echten Daten ersetzt."))}</p><button type="button" class="btn primary" data-action="kst-take" data-arg="${R.kcal}">${esc(T("Use as goal", "Als Ziel übernehmen"))}</button>`;
+  }
+  function kStartHTML() {
+    const x = kstOf(), S = db.settings.kStart, cur = +db.settings.goals.kcal || 0;
+    return `<details class="more" id="kstMore"${state.kstOpen ? " open" : ""}><summary>${esc(T("Work out a starting value", "Startwert berechnen"))}</summary><div class="morebody">
+      ${S && S === cur ? `<p class="hint">${esc(T(`Your goal of ${nf0.format(cur)} kcal is still the starting value.`, `Dein Ziel von ${nf0.format(cur)} kcal ist noch der Startwert.`))}</p>` : ""}
+      <div class="two"><label class="field"><span class="label">${esc(T("Height (cm)", "Größe (cm)"))}</span><input id="kstH" inputmode="numeric" autocomplete="off" value="${esc(x.h)}" placeholder="178"></label><label class="field"><span class="label">${esc(T("Age", "Alter"))}</span><input id="kstA" inputmode="numeric" autocomplete="off" value="${esc(x.age)}" placeholder="30"></label></div>
+      <div class="field"><span class="label">${esc(T("Sex (for the formula)", "Geschlecht (für die Formel)"))}</span><div class="seg three" role="group">${[["f", T("Female", "Weiblich")], ["m", T("Male", "Männlich")], ["", T("No answer", "Keine Angabe")]].map(([k, t]) => `<button type="button" data-action="kst-sex" data-arg="${k}" aria-pressed="${(x.sex || "") === k}">${esc(t)}</button>`).join("")}</div></div>
+      <label class="field"><span class="label">${esc(T("Everyday activity", "Aktivität im Alltag"))}</span><select class="psel" id="kstP">${PALS.map(([v, en, de]) => `<option value="${v}"${+x.pal === v ? " selected" : ""}>${esc(T(en, de))}</option>`).join("")}</select></label>
+      <div id="kstOut" aria-live="polite">${kStartOut()}</div></div></details>`;
+  }
+
+  /* ================= 2.1 · Warm-up sets (only when you ask for them) ================= */
+  const BAR_IDS = new Set(["bench", "incline-bench", "deadlift", "bb-row", "ohp", "squat", "front-squat", "rdl", "hip-thrust", "bb-curl", "cgbp"]);
+  const isBar = (x) => BAR_IDS.has(String(x.id).replace(/^x:/, "")) || (!x.base && /langhantel|\(lh\)|barbell/.test(fold(`${x.de} ${x.en}`)));
+  /* work = the weight of the first work set, as you see it (kg or lb) → [{ w, r }] ascending, rounded down to the step, no weight twice */
+  function warmups(work, x) {
+    const st = stepD(x), bar = isBar(x) ? (uW() === "lb" ? +db.settings.barLb || 45 : +db.settings.bar || 20) : 0, out = [];
+    const add = (w, r) => { w = Math.round(w * 100) / 100; if (w > 0 && w < work - 1e-9 && (!out.length || w > out[out.length - 1].w + 1e-9)) out.push({ w, r }); };
+    if (bar) add(bar, 10); for (const [q, r] of [[0.5, 6], [0.7, 3], [0.85, 1]]) { const w = bar ? bar + Math.floor((work * q - bar) / st + 1e-9) * st : roundStep(work * q, st); if (!bar || w >= bar) add(w, r); }
+    return out;
+  }
+
+  /* ================= 2.1 · Report a problem: a text you see completely before you send it ================= */
+  function problemText() {
+    const ua = navigator.userAgent, dev = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iPad" : /Android/.test(ua) ? (ua.match(/Android [\d.]+; ([^;)]+)/) || [0, "Android"])[1] : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "?";
+    const os = (ua.match(/OS (\d+[_\d]*) like Mac/) || [])[1], and = (ua.match(/Android ([\d.]+)/) || [])[1], v = (re) => (ua.match(re) || [])[1];
+    const br = v(/CriOS\/([\d.]+)/) ? `Chrome ${v(/CriOS\/([\d.]+)/)}` : v(/FxiOS\/([\d.]+)/) ? `Firefox ${v(/FxiOS\/([\d.]+)/)}` : v(/Edg\/([\d.]+)/) ? `Edge ${v(/Edg\/([\d.]+)/)}` : v(/SamsungBrowser\/([\d.]+)/) ? `Samsung Internet ${v(/SamsungBrowser\/([\d.]+)/)}` : v(/Chrome\/([\d.]+)/) ? `Chrome ${v(/Chrome\/([\d.]+)/)}` : v(/Firefox\/([\d.]+)/) ? `Firefox ${v(/Firefox\/([\d.]+)/)}` : v(/Version\/([\d.]+).*Safari/) ? `Safari ${v(/Version\/([\d.]+).*Safari/)}` : /AppleWebKit/.test(ua) ? "WebKit" : "?";
+    let e = null; try { e = JSON.parse(localStorage.getItem("pft.err") || "null"); } catch { /* none */ }
+    return [T("What happened? (please write here)", "Was ist passiert? (bitte hier schreiben)"), "", "", "—", `PFT ${VERSION} (${window.PFT_BUILD || "?"})`, `${T("Device", "Gerät")}: ${dev}${os ? `, iOS ${os.replace(/_/g, ".")}` : and ? `, Android ${and}` : ""}`, `Browser: ${br}${STANDALONE ? T(", Home Screen app", ", Home-Bildschirm-App") : ""}`, `${T("Screen", "Bildschirm")}: ${innerWidth} × ${innerHeight} (${Math.round((window.devicePixelRatio || 1) * 100) / 100}×), ${document.documentElement.dataset.theme === "light" ? T("light", "hell") : T("dark", "dunkel")}`,
+      `${T("Language", "Sprache")}: ${LANG}`, `${T("Storage", "Speicher")}: ${storeMode === "idb" ? "IndexedDB" : "localStorage"}`, `${T("Last error", "Letzter Fehler")}: ${e && e.m ? `${e.m}${e.at ? ` (${e.at})` : ""}${e.scr ? `, ${T("page", "Seite")} ${e.scr}` : ""}${e.v ? `, PFT ${e.v}` : ""}${e.t ? `, ${String(e.t).slice(0, 16).replace("T", " ")} UTC` : ""}` : T("none", "keiner")}`].join("\n");
   }

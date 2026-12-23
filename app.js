@@ -1,17 +1,233 @@
-/* PFT 2.0.1 – Taps, sheets, gestures, timers, barcode scanner and app start. */
+/* PFT 2.1.0 – Taps, sheets, gestures, timers, barcode scanner and app start. */
 "use strict";
-  const VIEWS = { hub: viewHub, train: viewTrain, prog: viewProg, body: viewBody, live: viewLive, session: viewSession, history: viewHistory, progress: viewProgress, exercise: viewExercise, workouts: viewTrain, tpl: viewTpl, sport: viewSport, settings: viewSettings, exlist: viewExlist, cali: viewCali, food: viewFood, meal: viewMeal, foods: viewFoods, mymeals: viewMyMeals, reports: viewReports, report: viewReport };
+
+  /* ================= 2.1 · extra actions (Hyrox, week plan, sharing …) – looked up by the click handler ================= */
+  const MOREACT = {};
+
+  /* ---------- Hyrox: stopwatch ---------- */
+  function startSim(x) {
+    if (draft && !draft.editOf) { toast(T("A workout is already running", "Es läuft schon ein Training")); openLive(); return; }
+    const plan = hxSetupPlan(x); if (!plan.length) return;
+    const h = hxOf(); Object.assign(h, { f: x.f, cat: x.cat, rox: x.rox, runs: x.runs, w: cleanHxW(x.w), st: x.st.slice(), own: x.own.map((g) => ({ ...g })) }); persist();
+    draft = { id: newId(), sport: "hyrox", name: x.f === "st" ? T("Hyrox stations", "Hyrox-Stationen") : T("Hyrox simulation", "Hyrox-Simulation"), tpl: null, date: todayISO(), time: nowTime(), start: Date.now(), dur: "", note: "", ex: [], sim: { f: x.f, cat: x.cat, rox: x.rox, seg: plan, taps: [] } };
+    state.hxs = null; saveDraft(); closeSheets(); home(); state.stack.push({ v: "live" }); state.enter = true; render(); window.scrollTo(0, 0);
+  }
+  let simTapAt = 0;
+  MOREACT["hx-setup"] = () => { closeSheets(); if (draft && !draft.editOf) { toast(T("A workout is already running", "Es läuft schon ein Training")); openLive(); return; } state.hxs = null; if (state.stack[state.stack.length - 1].v !== "hxset") { if (state.tab !== "train") openIn("train", "hxset"); else go("hxset"); } };
+  MOREACT["hx-start"] = () => startSim(hxSetup());
+  MOREACT["sim-go"] = () => { const m = draft && draft.sim; if (!m || m.taps.length) return; const n = Date.now(); m.taps = [n]; draft.start = n; draft.date = todayISO(); draft.time = nowTime(); simTapAt = n; saveDraft(); haptic("success"); render(); };
+  MOREACT["sim-next"] = () => {
+    const m = draft && draft.sim; if (!m || !m.taps.length) return; const n = Math.max(Date.now(), m.taps[m.taps.length - 1]);
+    if (n - simTapAt < 600 || m.taps.length > simPhases(m).length) return;   // a double tap is one tap
+    simTapAt = n; m.taps.push(n); saveDraft(); haptic("success"); render(); window.scrollTo(0, 0);
+  };
+  MOREACT["sim-back"] = () => {
+    const m = draft && draft.sim; if (!m || m.taps.length < 2) return; const t = m.taps.pop(); simTapAt = 0; saveDraft(); haptic("light"); render(); window.scrollTo(0, 0);
+    toast(T("Last tap taken back", "Letzter Tipp zurückgenommen"), { label: T("Restore", "Wiederherstellen"), fn: () => { if (draft && draft.sim === m && (!m.taps.length || t >= m.taps[m.taps.length - 1])) { m.taps.push(t); saveDraft(); render(); } } }, 6000);
+  };
+  MOREACT["sim-kind"] = (arg) => { if (draft && draft.sim) { draft.sim.kind = arg; saveDraft(); render(); } };
+  MOREACT["sim-end"] = () => {
+    const m = draft && draft.sim; if (!m) return; const n = m.taps.length - 1;
+    if (n < 0) { discardDraft(); return; }
+    if (n >= simPhases(m).length) { ask(T("Discard this simulation?", "Diese Simulation verwerfen?"), `<p>${esc(T("The times are gone then.", "Die Zeiten sind dann weg."))}</p>`, [{ label: T("Keep", "Behalten"), cls: "primary" }, { label: T("Discard", "Verwerfen"), cls: "danger", fn: () => discardDraft() }]); return; }
+    ask(T("Stop the simulation?", "Simulation beenden?"), `<p>${esc(n > 0 ? T("Everything finished so far can be saved. Parts you didn't get to stay empty.", "Alles bisher Geschaffte kannst du speichern. Was fehlt, bleibt leer.") : T("No part is finished yet.", "Noch ist kein Abschnitt fertig."))}</p>`,
+      [{ label: T("Keep going", "Weitermachen"), cls: "primary" }, ...(n > 0 ? [{ label: T("Save up to here", "Bis hier speichern"), fn: () => saveSim() }] : []), { label: T("Discard", "Verwerfen"), cls: "danger", fn: () => discardDraft() }]);
+  };
+  MOREACT["sim-save"] = () => saveSim();
+  function saveSim() {
+    const d = draft, m = d && d.sim; if (!m) return; const { hx, total } = simHx(m); if (!(total > 0)) return;
+    const km = hx.seg.reduce((a, g) => a + (g.k === "run" && g.t ? g.d : 0), 0) / 1000;
+    const s = { id: d.id, sport: "hyrox", date: d.date, time: d.time, dur: total, ...(km ? { dist: Math.round(km * 100) / 100 } : {}), kind: m.kind || (m.f === "st" || m.f === "own" || !hxStats(hx).full ? "Training" : "Simulation"), hx: cleanHx(hx), note: (d.note || "").trim(), created: new Date().toISOString() };
+    db.sessions = db.sessions.filter((x) => x.id !== s.id).concat(s); draft = null; saveDraft(); persist();
+    home(); state.stack.push({ v: "sport", p: "hyrox" }, { v: "hx", p: s.id }); state.enter = true; render(); window.scrollTo(0, 0); haptic("success"); toast(T("Saved", "Gespeichert"));
+  }
+  setInterval(() => {
+    const el = draft && draft.sim && document.querySelector("[data-simtot]"); if (!el || document.hidden) return;
+    const S = simState(draft.sim, Date.now()), a = clock(Math.floor(S.total)), p = document.querySelector("[data-simseg]"), b = clock(Math.floor(S.part));
+    if (el.textContent !== a) el.textContent = a; if (p && p.textContent !== b) p.textContent = b;
+  }, 200);
+
+  /* ---------- Hyrox: set-up page ---------- */
+  MOREACT["hx-f"] = (arg) => { const x = hxSetup(), k = String(arg).replace(":", ""); x.f = k === "half" && !String(arg).endsWith(":") ? (["h1", "h2", "half"].includes(x.f) ? x.f : "h1") : k; render(); };
+  MOREACT["hx-st"] = (arg) => { const x = hxSetup(); x.st = x.st.includes(arg) ? x.st.filter((k) => k !== arg) : x.st.concat(arg); render(); };
+  MOREACT["hx-cat"] = (arg) => { const x = hxSetup(); x.cat = x.cat === arg ? "" : arg; x.w = { ...(HX_W[x.cat] || {}) }; render(); };
+  MOREACT["hx-wset"] = (arg) => { hxSetup().w = { ...HX_W[arg] }; render(); };
+  MOREACT["hx-own-up"] = (arg) => { const L = hxSetup().own, i = +arg; if (i > 0) [L[i - 1], L[i]] = [L[i], L[i - 1]]; render(); };
+  MOREACT["hx-own-down"] = (arg) => { const L = hxSetup().own, i = +arg; if (i < L.length - 1) [L[i + 1], L[i]] = [L[i], L[i + 1]]; render(); };
+  MOREACT["hx-own-del"] = (arg) => { hxSetup().own.splice(+arg, 1); render(); };
+  MOREACT["hx-own-full"] = () => { hxSetup().own = hxPlan("full", {}); render(); };
+  MOREACT["hx-again"] = (arg) => { const s = sessionById(arg); if (!hasHx(s)) return; const w = {}; for (const g of s.hx.seg) if (g.w) w[g.k] = g.w; state.hxs = null; const x = hxSetup(); Object.assign(x, { f: s.hx.f, cat: s.hx.cat, w, rox: s.hx.seg.some((g) => g.rx != null) });
+    if (x.f === "st" || x.f === "own") { x.f = "own"; x.own = s.hx.seg.map((g) => ({ k: g.k, ...(g.n ? { n: g.n } : { d: g.d }) })); }
+    state.tab === "train" ? go("hxset") : openIn("train", "hxset"); };
+  document.addEventListener("input", (ev) => {
+    const t = ev.target, d = t.dataset || {}, x = state.hxs;
+    if (d.hxw && x) { const v = fromW(parseNum(t.value) || 0); if (v > 0 && v <= 500) x.w[d.hxw] = Math.round(v * 100) / 100; else delete x.w[d.hxw]; }
+    if (d.hxown != null && x) { const g = x.own[+d.hxown], v = Math.round(parseNum(t.value) || 0); if (g && v > 0) { if (g.n) g.n = Math.min(1000, v); else g.d = Math.min(50000, v); } }
+    if (d.ahw) { const v = fromW(parseNum(t.value) || 0); if (v > 0 && v <= 500) actHx.w[d.ahw] = Math.round(v * 100) / 100; else delete actHx.w[d.ahw]; }
+    if (d.aht != null) { actHx.t[+d.aht] = t.value; paintActHxSum(); }
+    if (t.id === "actHxRox") { actHx.rox = t.value; actHx.roxOwn = true; paintActHxSum(); }
+  });
+  document.addEventListener("change", (ev) => {
+    const t = ev.target;
+    if (t.id === "hxRox" && state.hxs) state.hxs.rox = t.checked;
+    if (t.id === "hxRuns" && state.hxs) { state.hxs.runs = t.checked; render(); }
+    if (t.id === "hxOwnAdd" && state.hxs && HX[t.value]) { const k = t.value; if (state.hxs.own.length < 40) state.hxs.own.push({ k, ...(HX[k].n ? { n: HX[k].n } : { d: HX[k].d }) }); render(); }
+    if (t.id === "actHxF") { const f = t.value; actHx.f = f; actHx.seg = actHxSeg(f); actHx.t = actHx.seg.map(() => ""); actHx.rx = null; paintActHx(); }
+    // times are tidied up when you leave the field: "432" → 4:32
+    if (t.dataset && t.dataset.aht != null || t.id === "actHxRox") { const v = parseClock(t.value); if (v != null && !Number.isNaN(v)) { t.value = clock(v); if (t.id === "actHxRox") actHx.rox = t.value; else actHx.t[+t.dataset.aht] = t.value; } t.classList.toggle("bad", Number.isNaN(v)); paintActHxSum(); }
+  });
+
+  /* ---------- Hyrox: log afterwards (part of the form for sports) ---------- */
+  let actHx = { f: "full", cat: "", w: {}, seg: [], t: [], rox: "", rx: null, open: false };
+  function actHxSeg(f) { return f.startsWith("st:") ? hxPlan("st", {}, { st: [f.slice(3)] }) : f === "own" ? hxPlan("own", {}, { own: hxOf().own }) : f === "keep" ? actHx.keep : hxPlan(f, {}); }
+  function actHxInit(s) {
+    const h = s && s.hx, L = hxOf();
+    if (h) { const w = {}; for (const g of h.seg) if (g.w) w[g.k] = g.w; actHx = { f: h.seg.length ? "keep" : "full", kf: h.f, cat: h.cat, w, keep: h.seg.map(({ k, d, n }) => ({ k, ...(n ? { n } : { d }) })), seg: [], t: [], rox: "", rx: null, open: true };
+      if (h.seg.length) { actHx.seg = actHx.keep; actHx.t = h.seg.map((g) => (g.t ? clock(g.t) : "")); const st = hxStats(h); actHx.rox = st.rox != null ? clock(st.rox) : ""; actHx.rx = h.rox == null ? h.seg.map((g) => (g.rx != null ? g.rx : null)) : null; actHx.roxOwn = false; } else { actHx.seg = hxPlan("full", {}); actHx.t = actHx.seg.map(() => ""); } }
+    else { actHx = { f: "full", cat: s ? "" : L.cat, w: s ? {} : { ...(Object.keys(L.w).length ? L.w : HX_W[L.cat] || {}) }, seg: hxPlan("full", {}), t: Array(16).fill(""), rox: "", rx: null, open: false }; }
+    paintActHx();
+  }
+  function paintActHx() {
+    const box = $("actHx"); if (!box) return; const x = actHx, kinds = x.seg.map((g) => g.k), own = hxOf().own;
+    box.innerHTML = `<details class="more" id="actHxMore"${x.open ? " open" : ""}><summary>${esc(T("Times per part (optional)", "Zeiten pro Abschnitt (optional)"))}</summary><div class="morebody">
+      <label class="field"><span class="label">${esc(T("What did you do?", "Was hast du gemacht?"))}</span><select class="psel" id="actHxF">${x.keep ? `<option value="keep"${x.f === "keep" ? " selected" : ""}>${esc(T("As saved", "Wie gespeichert"))} · ${esc(hxFmt(x.kf))}</option>` : ""}${["full", "h1", "h2", "half"].map((k) => `<option value="${k}"${x.f === k ? " selected" : ""}>${esc(hxFmt(k))}</option>`).join("")}${own.length ? `<option value="own"${x.f === "own" ? " selected" : ""}>${esc(T("Own order (last used)", "Eigene Reihenfolge (zuletzt)"))}</option>` : ""}<optgroup label="${esc(T("Single station", "Einzelne Station"))}">${HX_ST.map((k) => `<option value="st:${k}"${x.f === "st:" + k ? " selected" : ""}>${esc(hxName(k))} · ${esc(hxAmount(HX[k]))}</option>`).join("")}</optgroup></select></label>
+      <div class="field"><span class="label">${esc(T("Category", "Kategorie"))}</span>${hxCatChips(x.cat, "ah-cat")}</div>
+      <div class="hxtimes">${x.seg.map((g, i) => `<label class="${g.k === "run" ? "r" : ""}"><span>${esc(hxLabel(x.seg, i))} <small>${esc(hxAmount(g))}</small></span><input inputmode="numeric" autocomplete="off" data-aht="${i}" value="${esc(x.t[i] || "")}" placeholder="m:ss" aria-label="${esc(hxLabel(x.seg, i))}"></label>`).join("")}${x.seg.length > 1 ? `<label class="x"><span>Roxzone <small>${esc(T("all changes", "alle Wechsel"))}</small></span><input inputmode="numeric" autocomplete="off" id="actHxRox" value="${esc(x.rox || "")}" placeholder="m:ss"></label>` : ""}</div>
+      <p class="hint" id="actHxSum" aria-live="polite"></p>
+      <p class="hint">${esc(T("Type just the digits: 432 = 4:32. What you don't know stays empty.", "Nur Ziffern tippen: 432 = 4:32. Was du nicht weißt, bleibt leer."))}</p>
+      ${kinds.some((k) => HX[k].w) ? `<div class="field"><span class="label">${esc(T("Weights", "Gewichte"))}</span>${hxWeightFields(x.w, kinds, x.cat, "ah")}</div>` : ""}</div></details>`;
+    paintActHxSum();
+  }
+  const actHxVals = () => actHx.t.map((v) => parseClock(v)), actHxRest = () => { const v = actHxVals(), sum = v.reduce((a, b) => a + (b || 0), 0), all = v.length > 0 && v.every((x) => x > 0), rox = parseClock(actHx.rox), dur = Math.round(actDur()); return { v, sum, all, rox, dur, tot: sum + (rox || 0), rest: dur - sum - (rox || 0), bad: v.some(Number.isNaN) || Number.isNaN(rox) }; };
+  function paintActHxSum() {
+    const el = $("actHxSum"); if (!el) return; const r = actHxRest(); if (r.bad) { el.innerHTML = `<span class="neg">${esc(T("Please check the times – minutes and seconds like 4:32.", "Bitte die Zeiten prüfen – Minuten und Sekunden wie 4:32."))}</span>`; return; }
+    el.innerHTML = !r.sum ? "" : `${esc(T("Sum", "Summe"))} <b>${clock(r.tot)}</b>${r.dur ? ` · ${esc(T("total time", "Gesamtzeit"))} <b>${clock(r.dur)}</b>` : r.all ? ` · ${esc(T("becomes the total time", "wird zur Gesamtzeit"))}` : ""}${r.dur && r.all && r.rox == null && r.rest > 0 ? ` · <button type="button" class="linkbtn" data-action="ah-rest">${esc(T(`${clock(r.rest)} left → Roxzone`, `${clock(r.rest)} übrig → Roxzone`))}</button>` : r.dur && r.rest < 0 ? ` · <span class="neg">${esc(T("longer than the total time", "länger als die Gesamtzeit"))}</span>` : ""}`;
+  }
+  MOREACT["ah-cat"] = (arg) => { actHx.cat = actHx.cat === arg ? "" : arg; actHx.w = { ...(HX_W[actHx.cat] || {}) }; actHx.open = true; paintActHx(); };
+  MOREACT["ah-wset"] = (arg) => { actHx.w = { ...HX_W[arg] }; paintActHx(); };
+  MOREACT["ah-rest"] = () => { const r = actHxRest(); if (r.rest > 0) { actHx.rox = clock(r.rest); actHx.roxOwn = true; $("actHxRox").value = actHx.rox; paintActHxSum(); } };
+  /* → { hx, dur } or { err } */
+  function actHxRead() {
+    const r = actHxRest(); if (r.bad) return { err: T("Please check the times per part – like 4:32.", "Bitte die Zeiten pro Abschnitt prüfen – wie 4:32.") };
+    if (r.dur && r.tot > r.dur) return { err: T(`The parts add up to ${clock(r.tot)} – more than the total time.`, `Die Abschnitte ergeben zusammen ${clock(r.tot)} – mehr als die Gesamtzeit.`) };
+    const any = r.v.some((x) => x > 0), open = $("actHxMore") && $("actHxMore").open;
+    if (!any && r.rox == null && !(open && actHx.cat)) return { hx: null, dur: 0 };
+    const keepRx = actHx.rx && !actHx.roxOwn && actHx.f === "keep";
+    const f = actHx.f === "keep" ? actHx.kf : actHx.f.startsWith("st:") ? "st" : actHx.f;
+    const seg = any || r.rox != null ? actHx.seg.map((g, i) => ({ ...g, ...(HX[g.k].w && actHx.w[g.k] > 0 ? { w: actHx.w[g.k] } : {}), t: r.v[i] > 0 ? r.v[i] : null, ...(keepRx && actHx.rx[i] != null ? { rx: actHx.rx[i] } : {}) })) : [];
+    return { hx: cleanHx({ f, cat: actHx.cat, seg, ...(!keepRx && r.rox != null ? { rox: r.rox } : {}) }), dur: r.all ? r.tot : 0, km: seg.reduce((a, g) => a + (g.k === "run" && g.t ? g.d : 0), 0) / 1000 };
+  }
+  document.addEventListener("toggle", (ev) => { if (ev.target.id === "actHxMore") actHx.open = ev.target.open; if (ev.target.id === "hxgMore") state.hxgOpen = ev.target.open; }, true);
+  MOREACT["act-edit"] = (arg) => { const s = sessionById(arg); if (s) openAct(s); };
+
+  /* ---------- Hyrox: target time ---------- */
+  MOREACT["hx-goal"] = () => { state.tab === "train" ? go("hxgoal") : openIn("train", "hxgoal"); };
+  MOREACT["hx-g"] = (arg) => { const i = String(arg).lastIndexOf(":"), h = hxOf(); if (!h.goal) return; const g = hxGoalShift(h.goal, arg.slice(0, i), +arg.slice(i + 1)); if (!g) { haptic("warning"); toast(T("That doesn't fit into your target time.", "Das passt nicht mehr in deine Zielzeit.")); return; } h.goal = g; queuePersist(); render(); };
+  MOREACT["hx-g-reset"] = () => { const h = hxOf(); if (h.goal) { const { T: T0, st, rx } = hxGoalStart(h.goal.T); h.goal = { T: T0, st, rx }; persist(); render(); } };
+  MOREACT["hx-g-clear"] = () => { hxOf().goal = null; persist(); render(); };
+  document.addEventListener("submit", (ev) => {
+    if (ev.target.id !== "hxgForm") return; ev.preventDefault();
+    let v = parseClock($("hxgT").value); if (v != null && v < 600 && /^\d{1,2}[:.,]\d{2}$/.test($("hxgT").value.trim())) v *= 60;   // "1:20" means 1 h 20 min here
+    if (v == null || Number.isNaN(v) || v < 45 * 60 || v > 5 * 3600) { $("hxgErr").textContent = T("Enter a time between 0:45:00 and 5:00:00.", "Trag eine Zeit zwischen 0:45:00 und 5:00:00 ein."); return; }
+    const { T: T0, st, rx } = hxGoalStart(v); hxOf().goal = { T: T0, st, rx }; persist(); document.activeElement && document.activeElement.blur(); render();
+  });
+
+
+  /* ---------- week plan ---------- */
+  const wkState = () => { const P = planOf(), ws = weekStart(todayISO()); if (!P.wk || P.wk.ws !== ws) P.wk = { ws, mv: {} }; return P.wk; };
+  MOREACT["wk-open"] = () => { state.tab === "train" ? go("week") : openIn("train", "week"); };
+  MOREACT["wk-log"] = (arg) => { const [k, kind] = String(arg).split(":"); openAct(null, k); if (kind && SPORTS[k].types && SPORTS[k].types.includes(kind)) { actKind = kind; setActSport(k); } };
+  MOREACT["wk-undo"] = (arg) => { delete wkState().mv[+arg]; persist(); render(); };
+  MOREACT["wk-skip"] = (arg) => { const i = +arg, w = wkState(), old = { mv: { ...w.mv }, seen: w.seen }, m = planWeek().L.find((q) => q.i === i); if (!m) return; const day = m.day; w.mv[i] = "x"; if (day < planWeek().td) w.seen = Math.max(w.seen == null ? -1 : w.seen, day); persist(); render();
+    toast(T(`${dayName(m.e)} left out this week`, `${dayName(m.e)} diese Woche ausgelassen`), { label: T("Undo", "Rückgängig"), fn: () => { w.mv = old.mv; if (old.seen == null) delete w.seen; else w.seen = old.seen; persist(); render(); } }); };
+  const wkMoveTo = (i, day) => { const w = wkState(), W = planWeek(), m = W.L.find((q) => q.i === i); if (!m) return; const from = m.day; if (day === i) delete w.mv[i]; else w.mv[i] = day; if (from !== "x" && from < W.td) w.seen = Math.max(w.seen == null ? -1 : w.seen, from); persist(); render(); toast(day === W.td ? T(`${dayName(m.e)} is on today`, `${dayName(m.e)} ist jetzt heute dran`) : T(`${dayName(m.e)} moved to ${wdL(day)}`, `${dayName(m.e)} auf ${wdL(day)} verschoben`)); };
+  MOREACT["wk-today"] = (arg) => wkMoveTo(+arg, planWeek().td);
+  MOREACT["wk-move"] = (arg) => {
+    const i = +arg, W = planWeek(), m = W.L.find((q) => q.i === i); if (!m) return; const days = []; for (let d = W.td; d < 7; d++) if (d !== m.day) days.push(d);
+    ask(T(`Move ${dayName(m.e)}`, `${dayName(m.e)} verschieben`), `<p>${esc(days.length ? T("Only for this week – next week the plan is back to normal.", "Nur für diese Woche – nächste Woche gilt wieder der normale Plan.") : T("No other day is left this week.", "Diese Woche ist kein anderer Tag mehr übrig."))}</p>`,
+      [...days.map((d) => ({ label: d === W.td ? T("Today", "Heute") : wdL(d), fn: () => wkMoveTo(i, d) })), { label: T("Leave out this week", "Diese Woche auslassen"), fn: () => MOREACT["wk-skip"](String(i)) }]);
+  };
+  MOREACT["wk-clear"] = () => { const old = db.settings.plan; db.settings.plan = cleanPlan(null); persist(); render(); toast(T("Week plan cleared", "Wochenplan geleert"), { label: T("Undo", "Rückgängig"), fn: () => { db.settings.plan = old; persist(); render(); } }); };
+  document.addEventListener("change", (ev) => {
+    const t = ev.target; if (!t.dataset || t.dataset.wk == null) return; const i = +t.dataset.wk, v = t.value, P = planOf();
+    const p = v.split(":"); P.days[i] = !v ? null : v.startsWith("t:") ? cleanDay({ t: "tpl", id: v.slice(2) }) : cleanDay({ t: "sport", k: p[1], kind: p[2] });
+    if (P.wk) delete P.wk.mv[i]; persist(); render();
+  });
+
+  /* ---------- share a plan ---------- */
+  const planSheet = (title, html) => { $("planTitle").textContent = title; $("planBody").innerHTML = html; showSheet("planSheet"); };
+  let planShare = null, planIn = null;
+  async function copyText(s) { try { await navigator.clipboard.writeText(s); return true; } catch { /* old way */ } try { const t = document.createElement("textarea"); t.value = s; t.style.position = "fixed"; t.style.opacity = "0"; document.body.appendChild(t); t.select(); const ok = document.execCommand("copy"); t.remove(); return ok; } catch { return false; } }
+  MOREACT["plan-share"] = (arg) => {
+    const t = tplById(arg); if (!t || !t.items.length) return; const link = planLink(t); planShare = { name: t.name || T("Workout", "Training"), link };
+    const cut = t.items.length > PLAN_EX;
+    planSheet(T("Share plan", "Plan teilen"), `<p>${esc(T("The whole plan is inside the link: name, exercises, sets, reps, level, rest and supersets. No weights, no history, no notes. Nothing is uploaded.", "Der Plan steckt komplett im Link: Name, Übungen, Sätze, Wiederholungen, Stufe, Pause und Supersätze. Keine Gewichte, kein Verlauf, keine Notizen. Es wird nichts hochgeladen."))}</p>${cut ? `<p class="hint">${esc(T(`Only the first ${PLAN_EX} exercises fit.`, `Nur die ersten ${PLAN_EX} Übungen passen hinein.`))}</p>` : ""}
+      <div class="planlink">${esc(link)}</div><div class="btnrow">${navigator.share || NATIVE ? `<button type="button" class="btn primary grow1" data-action="plan-send">${esc(T("Share", "Teilen"))}</button>` : ""}<button type="button" class="btn${navigator.share || NATIVE ? "" : " primary"} grow1" data-action="plan-copy">${esc(T("Copy link", "Link kopieren"))}</button></div>`);
+  };
+  MOREACT["plan-send"] = async () => { if (!planShare) return; try { await navigator.share({ title: `PFT – ${planShare.name}`, url: planShare.link }); closeSheetsAnimated(); } catch (e) { if (!e || e.name !== "AbortError") MOREACT["plan-copy"](); } };
+  MOREACT["plan-copy"] = async () => { const l = planShare ? planShare.link : planIn && planIn.link; if (!l) return; toast((await copyText(l)) ? T("Link copied", "Link kopiert") : T("Copying isn't possible here – select the link and copy it.", "Kopieren geht hier nicht – markiere den Link und kopiere ihn.")); };
+  const PLAN_ERR = { empty: () => T("Paste a link first.", "Füg zuerst einen Link ein."), big: () => T("This link is too long for a plan.", "Dieser Link ist zu lang für einen Plan."), new: () => T("This plan comes from a newer PFT. Update PFT first.", "Dieser Plan kommt aus einem neueren PFT. Aktualisiere zuerst PFT."), bad: () => T("There is no valid plan in this link. Maybe it was cut off – ask for it again.", "In diesem Link steckt kein gültiger Plan. Vielleicht wurde er abgeschnitten – lass ihn dir nochmal schicken.") };
+  function openPlanLink(raw) {
+    const r = readPlanLink(raw); planShare = null;
+    if (r.err) { planSheet(T("Shared plan", "Geteilter Plan"), `<p>${esc(PLAN_ERR[r.err]())}</p><div class="btnrow"><button type="button" class="btn primary grow1" data-close>OK</button></div>`); return; }
+    const R = planResolve(r.plan); planIn = { plan: r.plan, link: String(raw).trim() };
+    planSheet(r.plan.name, planPreviewHTML(r.plan) + (R.twin ? `<p>${esc(T("You already have this plan.", "Diesen Plan hast du schon."))}</p>` : "")
+      + `<div class="btnrow"><button type="button" class="btn primary grow1" data-action="${R.twin ? "plan-have" : "plan-take"}"${R.twin ? ` data-arg="${esc(R.twin.id)}"` : ""}>${esc(R.twin ? T("Open it", "Öffnen") : T("Take over", "Übernehmen"))}</button></div>`
+      + (!STANDALONE && !NATIVE ? `<p class="hint">${esc(T("PFT already on your Home Screen? It has its own storage, separate from this browser. Copy the link and paste it there under Training → “Paste a link”.", "PFT liegt schon auf deinem Home-Bildschirm? Die App hat dort einen eigenen Speicher, getrennt von diesem Browser. Kopier den Link und füg ihn dort unter Training → „Link einfügen“ ein."))}</p><div class="btnrow"><button type="button" class="btn grow1" data-action="plan-copy">${esc(T("Copy link", "Link kopieren"))}</button></div>` : ""));
+  }
+  MOREACT["plan-have"] = (arg) => { closeSheets(); openIn("train", "tpl", arg); };
+  MOREACT["plan-take"] = () => {
+    if (!planIn) return; const plan = planIn.plan; planIn = null; const made = new Map();
+    const items = plan.items.map((it) => { const { own, ss, ...r } = it; let id = it.ex || ownMatch(own); if (!id) { const k = keyName(own.n) + "|" + own.k; if (!made.has(k)) { const e = { id: "c" + newId() + made.size, name: own.n, group: own.g, kind: own.k, cali: own.c ? (own.k === "time" ? "static" : "basic") : null }; made.set(k, e.id); db.exercises.push(e); } id = made.get(k); } return { ex: id, sets: r.sets, reps: r.reps || "", ...(r.lv != null ? { lv: r.lv } : {}), ...(r.rest != null ? { rest: r.rest } : {}), ...(ss ? { ss } : {}) }; });
+    fixSS(items); const t = { id: newId(), name: plan.name, items }; db.templates.push(t); persist(); db.settings.onb = true; persist(); closeSheets(); openIn("train", "tpl", t.id); haptic("success"); toast(T(`“${t.name}” is in your workouts`, `„${t.name}“ ist in deinen Workouts`));
+  };
+  MOREACT["plan-paste"] = () => { planSheet(T("Paste a link", "Link einfügen"), `<p>${esc(T("Got a plan from a friend? Paste the link here.", "Hast du einen Plan bekommen? Füg den Link hier ein."))}</p><textarea id="planIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…#plan=…" aria-label="Link"></textarea><p class="err" id="planErr" role="alert"></p><div class="btnrow">${navigator.clipboard && navigator.clipboard.readText ? `<button type="button" class="btn" data-action="plan-clip">${esc(T("From clipboard", "Aus Zwischenablage"))}</button>` : ""}<button type="submit" class="btn primary grow1">${esc(T("Show plan", "Plan anzeigen"))}</button></div>`); };
+  MOREACT["plan-clip"] = async () => { try { const s = await navigator.clipboard.readText(); const el = $("planIn"); if (el) el.value = s.slice(0, PLAN_MAX + 1); } catch { const e = $("planErr"); if (e) e.textContent = T("Tap into the field and choose “Paste”.", "Tipp in das Feld und wähle „Einsetzen“."); } };
+  document.addEventListener("submit", (ev) => { if (ev.target.id !== "planForm") return; ev.preventDefault(); const el = $("planIn"); if (!el) return; const r = readPlanLink(el.value); if (r.err) { $("planErr").textContent = PLAN_ERR[r.err](); return; } openPlanLink(el.value); });
+  window.addEventListener("hashchange", () => { if (!/^#plan=/.test(location.hash) || !booted || !tabActive) return; const h = location.href; try { history.replaceState(null, "", location.pathname + location.search); } catch { /* ignore */ } openPlanLink(h); });
+
+  /* ---------- calorie starting value ---------- */
+  const kstPaint = () => { const o = $("kstOut"); if (o) o.innerHTML = kStartOut(); };
+  document.addEventListener("input", (ev) => { const t = ev.target; if (t.id === "kstH") { kstOf().h = Math.round(parseNum(t.value) || 0) || ""; kstPaint(); } if (t.id === "kstA") { kstOf().age = Math.floor(parseNum(t.value) || 0) || ""; kstPaint(); } });
+  document.addEventListener("change", (ev) => { if (ev.target.id === "kstP") { kstOf().pal = +ev.target.value; kstPaint(); } });
+  document.addEventListener("toggle", (ev) => { if (ev.target.id === "kstMore") state.kstOpen = ev.target.open; }, true);
+  MOREACT["kst-sex"] = (arg) => { kstOf().sex = arg; document.querySelectorAll('[data-action="kst-sex"]').forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.arg === arg))); kstPaint(); };
+  MOREACT["kst-take"] = (arg) => {   // nothing is stored before this tap
+    const x = kstOf(), R = kStart(x, db.settings.kGoal || {}); if (R.err != null || R.kcal !== +arg) { kstPaint(); return; }
+    const G = db.settings.kGoal || {}; db.settings.body = cleanBody({ h: x.h, by: new Date().getFullYear() - x.age, sex: x.sex, pal: x.pal }); db.settings.goals = { ...db.settings.goals, kcal: R.kcal }; db.settings.kGoal = { ...G, mode: G.mode || "keep", asked: todayISO() }; db.settings.kStart = R.kcal; state.kstOpen = false;
+    persist(); render(); toast(T(`Calorie goal: ${nf0.format(R.kcal)} kcal (starting value)`, `Kalorienziel: ${nf0.format(R.kcal)} kcal (Startwert)`));
+  };
+
+  /* ---------- warm-up sets ---------- */
+  MOREACT["xm-warm"] = () => {
+    const c = state.xm, e = c && c.w === "d" && draft && draft.ex[c.i]; if (!e) return; const x = exOf(e.id), work = plateStart(c); closeSheets();
+    const at = e.sets.findIndex((q) => !q.done && !q.wu); if (at < 0) return; if (!(work > 0)) { toast(T("Enter the weight of your first set first.", "Trag zuerst das Gewicht für den ersten Satz ein.")); return; }
+    const have = e.sets.filter((q) => q.wu).map((q) => parseNum(q.w !== "" ? q.w : q.sug ? q.sug.w : "")), L = warmups(work, x).filter((q) => !have.some((h) => h != null && Math.abs(h - q.w) < 1e-6));
+    if (!L.length) { toast(have.length ? T("The warm-up sets are already there.", "Die Aufwärmsätze sind schon da.") : T("At this weight you don't need warm-up sets.", "Bei diesem Gewicht brauchst du keine Aufwärmsätze.")); return; }
+    e.sets.splice(at, 0, ...L.map((q) => ({ ...blankSet(true), sug: { w: fmtIn(q.w), r: String(q.r) } }))); saveDraft(); render(); haptic("success");
+    toast(T(`${L.length} warm-up ${L.length === 1 ? "set" : "sets"} added`, `${L.length} ${L.length === 1 ? "Aufwärmsatz" : "Aufwärmsätze"} eingefügt`), { label: T("Undo", "Rückgängig"), fn: () => { e.sets = e.sets.filter((q) => !(q.wu && q.sug && !q.done)); saveDraft(); render(); } });
+  };
+  MOREACT["set-x"] = (arg) => { const [i, j] = String(arg).split(":").map(Number), e = draft && draft.ex[i]; if (!e || !e.sets[j] || !e.sets[j].wu) return; const [s] = e.sets.splice(j, 1); saveDraft(); rerenderCard(i); toast(T("Warm-up set removed", "Aufwärmsatz entfernt"), { label: T("Undo", "Rückgängig"), fn: () => { e.sets.splice(j, 0, s); saveDraft(); render(); } }); };
+
+  /* ---------- report a problem ---------- */
+  MOREACT["problem"] = () => { planSheet(T("Report a problem", "Problem melden"), `<p>${esc(T("This is everything that is shared – no workouts, no meals, no body data. PFT sends nothing by itself.", "Das ist alles, was geteilt wird – keine Trainings, kein Essen, keine Körperdaten. PFT verschickt nichts von selbst."))}</p><textarea id="probText" rows="13" aria-label="${esc(T("Text to share", "Text zum Teilen"))}">${esc(problemText())}</textarea><div class="btnrow">${navigator.share || NATIVE ? `<button type="button" class="btn primary grow1" data-action="prob-share">${esc(T("Share", "Teilen"))}</button>` : ""}<button type="button" class="btn${navigator.share || NATIVE ? "" : " primary"} grow1" data-action="prob-copy">${esc(T("Copy", "Kopieren"))}</button></div>`); };
+  MOREACT["prob-copy"] = async () => { const el = $("probText"); if (el) toast((await copyText(el.value)) ? T("Copied", "Kopiert") : T("Copying isn't possible here – select the text and copy it.", "Kopieren geht hier nicht – markiere den Text und kopiere ihn.")); };
+  MOREACT["prob-share"] = async () => { const el = $("probText"); if (!el) return; try { await navigator.share({ title: T("PFT – problem", "PFT – Problem"), text: el.value }); closeSheetsAnimated(); } catch (e) { if (!e || e.name !== "AbortError") MOREACT["prob-copy"](); } };
+
+  const VIEWS = { hub: viewHub, train: viewTrain, prog: viewProg, body: viewBody, live: viewLive, session: viewSession, history: viewHistory, progress: viewProgress, exercise: viewExercise, workouts: viewTrain, tpl: viewTpl, sport: viewSport, hx: viewHx, week: viewWeek, hxset: viewHxSetup, hxgoal: viewHxGoal, settings: viewSettings, exlist: viewExlist, cali: viewCali, food: viewFood, meal: viewMeal, foods: viewFoods, mymeals: viewMyMeals, reports: viewReports, report: viewReport };
   const FAB = {
     exlist: [() => T("Exercise", "Übung"), () => openEx(null)], sport: [() => T("Log", "Eintragen"), () => openAct(null, state.stack[state.stack.length - 1].p)],
     foods: [() => T("Food", "Lebensmittel"), () => openFood(null)]
   };
+  const fabOf = (top) => (top.v === "sport" && top.p === "hyrox" ? null : FAB[top.v]);   // Hyrox has its own buttons at the top
   function render() {
     const top = state.stack[state.stack.length - 1], root = $("view");
     const focusId = document.activeElement && document.activeElement.id;
     const caret = focusId && document.activeElement.selectionStart != null ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
     const chipRow = root.querySelector(".chiprow"), keepScroll = chipRow ? chipRow.scrollLeft : 0;
     charts = []; cmpCharts = [];
-    root.innerHTML = unitize((VIEWS[top.v] || viewHub)(top));
+    try { root.innerHTML = unitize((VIEWS[top.v] || viewHub)(top)); }
+    catch (e) { root.innerHTML = `<p class="hint viewerr">${esc(T("This page can't be shown right now.", "Diese Seite kann gerade nicht angezeigt werden."))}</p>`; console.error(e); showErr(e); }
     root.classList.toggle("hub", top.v === "hub");
     root.classList.toggle("live-view", top.v === "live"); root.classList.remove("reorder");
     document.body.classList.toggle("hubmode", top.v === "hub");
@@ -35,7 +251,7 @@
     if (state.full) renderFull();
     if (top.v === "report") storyAttach(root); else if (storyIO) { storyIO.disconnect(); storyIO = null; }
     revealAttach(root, top, fresh);
-    const fab = FAB[top.v], fabTxt = fab && fab[0]();
+    const fab = fabOf(top), fabTxt = fab && fab[0]();
     $("fab").hidden = !fabTxt || !!rest;
     if (fabTxt) $("fabText").textContent = fabTxt;
     if (top.v === "hub" && pendingStart) { pendingStart = false; openStart(); }
@@ -257,7 +473,7 @@
   function finishDraft(force) {
     const d = draft; if (!d) return;
     // 1.9.1 · sets still open → ask once; all done → save right away
-    const open = d.editOf ? 0 : d.ex.reduce((n, e) => n + e.sets.filter((q) => !q.done).length, 0), all = d.ex.reduce((n, e) => n + e.sets.length, 0);
+    const open = d.editOf ? 0 : d.ex.reduce((n, e) => n + e.sets.filter((q) => !q.done && !q.sug).length, 0), all = d.ex.reduce((n, e) => n + e.sets.filter((q) => q.done || !q.sug).length, 0);
     if (open && !force) {
       ask(T(`${pl(open, "set")} still open`, `Noch ${open} ${open === 1 ? "Satz" : "Sätze"} offen`), `<p>${esc(T(`${all - open} of ${all} sets are ticked off. Open sets with values you entered are saved too, empty ones are left out.`, `${all - open} von ${all} Sätzen sind abgehakt. Offene Sätze mit eingetragenen Werten werden mitgespeichert, leere fallen weg.`))}</p>`,
         [{ label: T("Keep training", "Weiter trainieren"), cls: "primary" }, { label: T("Finish anyway", "Trotzdem beenden"), fn: () => finishDraft(true) }]);
@@ -270,7 +486,7 @@
     const manual = parseNum(d.dur), orig = d.editOf ? sessionById(d.editOf) : null;
     const end = d.last ? Math.min(Date.now(), d.last + 10 * 60e3) : Date.now();
     const dur = manual > 0 ? Math.round(manual * 60) : orig ? orig.dur : Math.max(60, Math.min(5 * 3600, Math.round((end - d.start) / 1000)));
-    const s = { id: d.editOf || d.id, sport: d.sport || "gym", date: d.date || todayISO(), time: d.time || "", dur, name: (d.name || "").trim() || autoName(ex, d.sport), tpl: d.tpl || null, ex, note: (d.note || "").trim(), created: orig ? orig.created : new Date().toISOString(), ...(orig && orig.example ? { example: true } : {}) };
+    const s = { id: d.editOf || d.id, sport: d.sport || "gym", date: d.date || todayISO(), time: d.time || "", dur, name: (d.name || "").trim() || autoName(ex, d.sport), tpl: d.tpl || null, ex, note: (d.note || "").trim(), created: orig ? orig.created : new Date().toISOString(), ...(orig && orig.example ? { example: true } : {}), ...(orig && orig.imp ? { imp: orig.imp } : {}) };
     db.sessions = db.sessions.filter((x) => x.id !== s.id).concat(s);
     const wasEdit = !!d.editOf;
     if (!wasEdit && db.settings.tplNext) db.settings.tplNext = null;
@@ -308,6 +524,7 @@
     const arm = (key) => { if (state.armed === key) { state.armed = null; return true; } state.armed = key; render(); return false; };
     const ij = () => String(arg).split(":").map(Number);
     const topP = () => state.stack[state.stack.length - 1].p;
+    if (Object.prototype.hasOwnProperty.call(MOREACT, act)) { MOREACT[act](arg, a); return; }   // 2.1
     switch (act) {
       case "nav": navTo(arg); break;
       case "prog-seg": state.progSeg = arg; state.histN = 60; state.exAll = false; render(); break;
@@ -334,6 +551,7 @@
       case "start-free": startWorkout(null, null, arg || "gym"); break;
       case "nav-workouts": closeSheets(); openIn("train"); break;
       case "session": go("session", arg); break;
+      case "hx": go("hx", arg); break;
       case "act": { const s = sessionById(arg); if (s) openAct(s); break; }
       case "act-new": closeSheets(); openAct(null, arg); break;
       case "sport": go("sport", arg); break;
@@ -532,7 +750,7 @@
       case "undo-import": undoReplace(); break;
       case "export-csv": exportCsv(arg || "train"); break;
       case "more-sub": go("settings", arg); break;
-      case "week-goal": { const n = +arg; if (n >= 1 && n <= 7) { db.settings.weekGoal = n; persist(); render(); haptic("light"); } break; }
+      case "week-goal": { const n = +arg; if (n >= 1 && n <= 7) { setWeekGoal(n); persist(); render(); haptic("light"); } break; }
       case "unit-w": case "unit-d": {
         if (draft && !draft.editOf) { toast(T("Finish the running workout first", "Beende zuerst das laufende Training")); break; }
         const u = { ...(db.settings.units || { w: "kg", d: "km" }) }; if (act === "unit-w" && ["kg", "lb"].includes(arg)) u.w = arg; if (act === "unit-d" && ["km", "mi"].includes(arg)) u.d = arg;
@@ -550,7 +768,7 @@
       case "full-speed": sim.speed = +arg; document.querySelectorAll('[data-action="full-speed"]').forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.arg === arg))); break;
     }
   });
-  $("fab").addEventListener("click", () => { const f = FAB[state.stack[state.stack.length - 1].v]; if (f) f[1](); });
+  $("fab").addEventListener("click", () => { const f = fabOf(state.stack[state.stack.length - 1]); if (f) f[1](); });
   document.querySelectorAll("#tabbar [data-tab]").forEach((b) => b.addEventListener("click", () => { haptic("select"); closeSheets(); selectTab(b.dataset.tab); }));
   /* leave a changed workout / meal */
   $("leaveSave").addEventListener("click", () => { const top = state.stack[state.stack.length - 1]; closeSheets(); if (top.v === "meal") saveMeal(); else finishDraft(); });
@@ -599,6 +817,7 @@
       s.r = rv; s.w = wv;
     }
     s.done = true; draft.last = Date.now();
+    if (!s.wu && e.sets.some((q) => q.wu && q.sug && !q.done)) e.sets = e.sets.filter((q) => !(q.wu && q.sug && !q.done));   // 2.1 · you've started for real: untouched warm-up suggestions go
     if (!s.wu && e.t0 == null && !draft.editOf && draft.start) e.t0 = Math.max(0, Math.round((Date.now() - draft.start) / 1000));   // real order of the exercises
     if (!s.wu) {
       const { t, b } = bestBefore(e.id, x.kind, draft, e.lv);
@@ -769,7 +988,7 @@
   document.addEventListener("contextmenu", (ev) => { if (ev.target.closest && ev.target.closest(".live-view .exhead")) ev.preventDefault(); });
 
   /* ================= Sheets ================= */
-  const SHEETS = ["startSheet", "pickSheet", "exSheet", "xmSheet", "actSheet", "foodSheet", "fpickSheet", "leaveSheet", "wSheet", "restSheet", "noteSheet", "plateSheet", "askSheet"];
+  const SHEETS = ["startSheet", "pickSheet", "exSheet", "xmSheet", "actSheet", "foodSheet", "fpickSheet", "leaveSheet", "wSheet", "restSheet", "noteSheet", "plateSheet", "askSheet", "planSheet"];
   let sheetTok = 0;
   function showSheet(id) { sheetTok++; const b = $("backdrop"), el = $(id); b.style.opacity = ""; b.style.transition = ""; b.hidden = false; SHEETS.forEach((k) => { if (k !== id) $(k).hidden = true; }); el.style.transform = ""; el.style.transition = ""; el.style.animation = ""; el.hidden = false; el.scrollTop = 0; }
   function sheetOpen() { return SHEETS.map((id) => $(id)).find((el) => el && !el.hidden) || null; }
@@ -868,10 +1087,10 @@
     $("startList").innerHTML = tpls.map((t) => {
       const lu = lastUse(t);
       return `<button type="button" class="choice${t === next && tpls.length > 1 ? " pri" : ""}" data-action="start-tpl" data-arg="${esc(t.id)}"><b>${esc(t.name || T("Untitled", "Ohne Namen"))}</b><span>${t === next && tpls.length > 1 ? `${esc(T("Up next", "Als Nächstes dran"))} · ` : ""}${esc(t.items.map((it) => exName(exOf(it.ex))).join(", "))}${lu ? ` · ${esc(T("last", "zuletzt"))} ${esc(rel(lu))}` : ""}</span></button>`;
-    }).join("") + `<div class="two"><button type="button" class="choice${tpls.length ? "" : " pri"}" data-action="start-free" data-arg="gym"><b>${esc(T("Free gym", "Freies Gym"))}</b><span>${esc(T("No template", "Ohne Vorlage"))}</span></button><button type="button" class="choice" data-action="start-free" data-arg="cali" style="border-color:${SPORTS.cali.color}55"><b>Calisthenics</b><span>${esc(T("Skills & levels", "Skills & Stufen"))}</span></button></div>`
-      + (tpls.length ? "" : `<button type="button" class="choice" data-action="nav-workouts"><b>${esc(T("Build a workout", "Workout bauen"))}</b><span>${esc(T("Your own plans, e.g. push, pull, legs", "Eigene Pläne anlegen, z. B. Push, Pull, Beine"))}</span></button>`);
+    }).join("") + `<div class="${areaOn("gym") && areaOn("cali") ? "two" : "one"}">${areaOn("gym") || !liftOn() ? `<button type="button" class="choice${tpls.length ? "" : " pri"}" data-action="start-free" data-arg="gym"><b>${esc(T("Free gym", "Freies Gym"))}</b><span>${esc(T("No template", "Ohne Vorlage"))}</span></button>` : ""}${areaOn("cali") ? `<button type="button" class="choice" data-action="start-free" data-arg="cali" style="border-color:${SPORTS.cali.color}55"><b>Calisthenics</b><span>${esc(T("Skills & levels", "Skills & Stufen"))}</span></button>` : ""}</div>`
+      + (tpls.length || !liftOn() ? "" : `<button type="button" class="choice" data-action="nav-workouts"><b>${esc(T("Build a workout", "Workout bauen"))}</b><span>${esc(T("Your own plans, e.g. push, pull, legs", "Eigene Pläne anlegen, z. B. Push, Pull, Beine"))}</span></button>`);
     $("startSports").parentElement.querySelector("#startSportsLab").hidden = !OPT_SPORTS.some(sportOn);
-    $("startSports").innerHTML = OPT_SPORTS.filter(sportOn).map((k) => `<button type="button" class="mtile" data-action="act-new" data-arg="${k}"><span class="tile-t"><i style="background:${SPORTS[k].color}"></i>${esc(sportName(k))}</span><span class="tile-s">${esc(k === "run" ? T("Distance & time", "Distanz & Zeit") : k === "hyrox" ? T("Training or race", "Training oder Rennen") : k === "fb" ? T("Training or match", "Training oder Spiel") : T("e.g. bike, tennis", "z. B. Rad, Tennis"))}</span></button>`).join("");
+    $("startSports").innerHTML = OPT_SPORTS.filter(sportOn).map((k) => `<button type="button" class="mtile" data-action="act-new" data-arg="${k}"><span class="tile-t"><i style="background:${SPORTS[k].color}"></i>${esc(sportName(k))}</span><span class="tile-s">${esc(k === "run" ? T("Distance & time", "Distanz & Zeit") : k === "hyrox" ? T("Training or race", "Training oder Rennen") : k === "fb" ? T("Training or match", "Training oder Spiel") : T("e.g. bike, tennis", "z. B. Rad, Tennis"))}</span></button>`).join("") + (sportOn("hyrox") ? `<button type="button" class="mtile" data-action="hx-setup"><span class="tile-t"><i style="background:${SPORTS.hyrox.color}"></i>${esc(T("Hyrox simulation", "Hyrox-Simulation"))}</span><span class="tile-s">${esc(T("Stopwatch for every part", "Stoppuhr für jeden Abschnitt"))}</span></button>` : "");
     showSheet("startSheet");
   }
 
@@ -947,6 +1166,7 @@
       + item("xm-hist", "↗", T("History & records", "Verlauf & Rekorde"), used ? T("Chart of all your workouts", "Grafik über alle Trainings") : T("No data yet", "Noch keine Daten"))
       + item("xm-note", "✐", T("Note", "Notiz"), (db.settings.exNotes || {})[id] || T("e.g. seat level 4, close grip", "z. B. Sitz Stufe 4, enger Griff"))
       + (x.kind === "kg" ? item("xm-step", "±", T(`Weight step: ${kg(stepOf(x))}`, `Gewichtsschritt: ${kg(stepOf(x))}`), T("For the suggestions – tap to change (0.5 · 1 · 1.25 · 2 · 2.5 · 5 kg)", "Für die Vorschläge – antippen zum Ändern (0,5 · 1 · 1,25 · 2 · 2,5 · 5 kg)")) : "")
+      + (x.kind === "kg" && c.w === "d" && L[c.i].sets.some((q) => !q.done && !q.wu) ? item("xm-warm", "△", T("Add warm-up sets", "Aufwärmsätze einfügen"), T("Easy steps up to your working weight", "In leichten Schritten bis zum Arbeitsgewicht")) : "")
       + (x.kind === "kg" ? item("xm-plates", "◎", T("Plate calculator", "Scheiben berechnen"), T("Which plates on each side?", "Welche Scheiben pro Seite?")) : "")
       + (c.i < L.length - 1 || (L[c.i] && L[c.i].ss) ? item("xm-ss", "⇅", L[c.i].ss ? T("Remove from superset", "Aus dem Supersatz lösen") : T("Superset with next exercise", "Supersatz mit nächster Übung"), L[c.i].ss ? T("Rest again after each set", "Wieder Pause nach jedem Satz") : T(`With ${exName(exOf(c.w === "d" ? L[c.i + 1].id : L[c.i + 1].ex))} – rest only after the second`, `Mit ${exName(exOf(c.w === "d" ? L[c.i + 1].id : L[c.i + 1].ex))} – Pause erst nach der zweiten`)) : "")
       + `<div class="two">${item("xm-move", "↑", T("Move up", "Nach oben"), "", c.i === 0 ? " half disabled" : " half", -1)}${item("xm-move", "↓", T("Move down", "Nach unten"), "", c.i === L.length - 1 ? " half disabled" : " half", 1)}</div>`
@@ -1157,6 +1377,7 @@
     if (S.types && !S.types.includes(actKind)) actKind = sp === "fb" ? "Training" : S.types[0];
     $("actType").innerHTML = (S.types || []).map((t) => `<label class="chip"><input type="radio" name="actType" value="${esc(t)}"${t === actKind ? " checked" : ""}><span>${esc(typeName(t))}</span></label>`).join("");
     $("actM").placeholder = sp === "fb" ? "90" : sp === "run" ? "30" : "60";
+    $("actHx").hidden = sp !== "hyrox";
     updateActPreview();
   }
   function openAct(s, sp) {
@@ -1174,6 +1395,7 @@
     $("actErr").textContent = "";
     document.querySelectorAll("#actSportSeg button").forEach((b) => { b.disabled = !!s; });
     const del = $("actDelete"); del.hidden = !s; del.classList.remove("armed"); del.textContent = T("Delete", "Löschen");
+    actHxInit(s && s.sport === "hyrox" ? s : null);
     setActSport(s ? s.sport : sp || "run");
     showSheet("actSheet");
   }
@@ -1183,6 +1405,7 @@
   $("actRpe").addEventListener("change", (ev) => { actRpe = +ev.target.value; });
   const actDur = () => (parseNum($("actH").value) || 0) * 3600 + (parseNum($("actM").value) || 0) * 60 + ($("actSWrap").hidden ? 0 : parseNum($("actS").value) || 0);
   function updateActPreview() {
+    if (actSport === "hyrox") paintActHxSum();
     const p = $("actPreview"), dist = fromD(parseNum($("actDist").value) || 0) || null, dur = actDur();
     if (actSport === "run" && dist > 0 && dur > 0) { p.hidden = false; p.innerHTML = unitize(`Pace <b>${paceTxt(dur / dist)}</b> · <b>${nf1.format(toD(dist) / (dur / 3600))} ${uD()}/h</b>`); }
     else if (actSport === "hyrox" && dist > 0 && dur > 0) { p.hidden = false; p.innerHTML = unitize(`Ø <b>${paceTxt(dur / dist)}</b> ${esc(T("incl. stations", "inklusive Stationen"))}`); }
@@ -1190,8 +1413,8 @@
   }
   $("actForm").addEventListener("submit", (ev) => {
     ev.preventDefault();
-    const dRaw = parseNum($("actDist").value), dist = dRaw == null ? null : Math.round(fromD(dRaw) * 1e4) / 1e4, dur = Math.round(actDur()), sp = actSport;
-    const err = (m) => { $("actErr").textContent = m; };
+    const err = (m) => { $("actErr").textContent = m; }, sp = actSport, H = sp === "hyrox" ? actHxRead() : {}; if (H.err) return err(H.err);
+    const dRaw = parseNum($("actDist").value), dist = dRaw == null ? (H.km > 0 ? H.km : null) : Math.round(fromD(dRaw) * 1e4) / 1e4, dur = Math.round(actDur()) || H.dur || 0;
     if (sp === "other" && !$("actName").value.trim()) return err(T("Which sport? E.g. “Cycling”.", "Welche Sportart? Trag z. B. „Radfahren\" ein."));
     if (sp === "run" && !(dist > 0)) return err(T("How far did you run?", "Wie weit bist du gelaufen?"));
     if (dist != null && (dist < 0 || dist > 500)) return err(T("The distance doesn't look right.", "Die Distanz sieht nicht richtig aus."));
@@ -1199,21 +1422,21 @@
     if (dur > 24 * 3600) return err(T("The duration doesn't look right.", "Die Dauer sieht nicht richtig aus."));
     const s = {
       id: actEditing ? actEditing.id : newId(), sport: sp, date: $("actDate").value || todayISO(), time: $("actTime").value || "", dur,
-      ...(dist > 0 ? { dist: Math.round(dist * 100) / 100 } : {}), ...(SPORTS[sp].types && actKind ? { kind: actKind } : {}), ...(actRpe ? { rpe: actRpe } : {}),
+      ...(dist > 0 ? { dist: Math.round(dist * 100) / 100 } : {}), ...(SPORTS[sp].types && actKind ? { kind: actKind } : {}), ...(actRpe ? { rpe: actRpe } : {}), ...(H.hx ? { hx: H.hx } : {}),
       ...(sp === "other" ? { name: $("actName").value.trim() } : {}), ...(sp === "fb" && parseNum($("actGoals").value) > 0 ? { goals: Math.round(parseNum($("actGoals").value)) } : {}),
       ...(sp === "fb" && parseNum($("actAssists").value) > 0 ? { assists: Math.round(parseNum($("actAssists").value)) } : {}),
-      note: $("actNote").value.trim(), created: actEditing ? actEditing.created : new Date().toISOString(), ...(actEditing && actEditing.example ? { example: true } : {})
+      note: $("actNote").value.trim(), created: actEditing ? actEditing.created : new Date().toISOString(), ...(actEditing && actEditing.example ? { example: true } : {}), ...(actEditing && actEditing.imp ? { imp: actEditing.imp } : {})
     };
     db.sessions = db.sessions.filter((x) => x.id !== s.id).concat(s);
     const wasEdit = !!actEditing; persist(); closeSheetsAnimated();
     const top = state.stack[state.stack.length - 1];
-    if (!wasEdit && top.v === "hub") go("sport", sp); else render();
+    if (!wasEdit && hasHx(s)) go("hx", s.id); else if (!wasEdit && top.v === "hub") go("sport", sp); else if (top.v === "hx" && !hasHx(s)) goBack(); else render();
     toast(wasEdit ? T("Saved", "Gespeichert") : sp === "run" ? `${T("Run saved", "Lauf gespeichert")} · ${paceTxt(dur / dist)}` : T("Saved", "Gespeichert"));
   });
   $("actDelete").addEventListener("click", () => {
     const s = actEditing, b = $("actDelete"); if (!s) return;
     if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = T("Really delete?", "Wirklich löschen?"); return; }
-    db.sessions = db.sessions.filter((x) => x.id !== s.id); persist(); closeSheetsAnimated(); render();
+    db.sessions = db.sessions.filter((x) => x.id !== s.id); persist(); closeSheetsAnimated(); if (state.stack[state.stack.length - 1].v === "hx") goBack(); else render();
     toast(T("Deleted", "Gelöscht"), { label: T("Undo", "Rückgängig"), fn: () => { db.sessions.push(s); persist(); render(); } });
   });
 
@@ -1597,7 +1820,7 @@
   function stopRest() { rest = null; saveRest(); tickRest(); }
   function tickRest() {
     const bar = $("restbar");
-    if (!rest) { const rb = $("restBig"); if (rb) rb.hidden = true; bar.hidden = true; bar.classList.remove("over"); document.body.classList.remove("resting"); clearInterval(restTimer); restTimer = 0; const top = state.stack[state.stack.length - 1]; $("fab").hidden = !FAB[top.v]; return; }
+    if (!rest) { const rb = $("restBig"); if (rb) rb.hidden = true; bar.hidden = true; bar.classList.remove("over"); document.body.classList.remove("resting"); clearInterval(restTimer); restTimer = 0; const top = state.stack[state.stack.length - 1]; $("fab").hidden = !fabOf(top); return; }
     const left = (rest.end - Date.now()) / 1000;
     bar.hidden = false; document.body.classList.add("resting");
     if (left <= 0) {
@@ -1622,11 +1845,41 @@
   }
   setInterval(() => {
     if (!draft || draft.editOf) return;
-    const t = clock((Date.now() - draft.start) / 1000);
+    const t = clock(Math.floor(draftSec()));
     const c = $("liveClock"); if (c) c.textContent = t;
     document.querySelectorAll("[data-clock]").forEach((el) => { el.textContent = t; });
   }, 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { tickRest(); if (state.stack[state.stack.length - 1].v === "hub") render(); } });
+
+  /* ================= 2.0.2 · errors: one place, one card ================= */
+  const ERR_KEY = "pft.err";   // only the last one, for "Problem melden" – message and place, never your entries
+  const QUIET = /ResizeObserver loop|^Script error|AbortError|NotAllowedError|InvalidStateError|Failed to fetch|Load failed|NetworkError|The network connection was lost/i;   // nothing is broken: cancelled, blocked or offline
+  let errShown = "", errShownAt = 0;
+  const errText = (e) => String((e && ((e.name && e.name !== "Error" ? e.name + ": " : "") + (e.message || ""))) || e || "?").replace(/"[^"]*"|“[^”]*”/g, "…").slice(0, 160);
+  function noteErr(e) {
+    const at = String((e && e.stack) || "").match(/([\w.-]+\.js)[^:]*:(\d+):(\d+)/), msg = errText(e);
+    try { localStorage.setItem(ERR_KEY, JSON.stringify({ m: msg, at: at ? `${at[1]}:${at[2]}:${at[3]}` : "", v: VERSION, scr: (state.stack[state.stack.length - 1] || {}).v || "", t: new Date().toISOString() })); } catch { /* ignore */ }
+    return msg;
+  }
+  async function showErr(e) {
+    if (QUIET.test(errText(e))) return;
+    const msg = noteErr(e), now = Date.now();
+    if (!$("oops").hidden || (msg === errShown && now - errShownAt < 60000)) return;
+    errShown = msg; errShownAt = now;
+    try { flushPending(); await Promise.race([flushSave(), new Promise((r) => setTimeout(() => r(), 1500))]); } catch { /* saveOk tells */ }
+    const safe = saveOk && draftOk, open = (draft && draft.editOf) || (state.stack[state.stack.length - 1].v === "meal" && mealDraft && mealChanged());
+    $("oopsTitle").textContent = T("Something went wrong", "Etwas ist schiefgelaufen");
+    $("oopsText").textContent = !safe ? T("Your last change may not be saved. Save a backup first, then reload.", "Deine letzte Änderung ist vielleicht nicht gespeichert. Sichere zuerst ein Backup, dann lade neu.")
+      : open ? T("Your data is saved – only what is open right now isn't yet. Finish it if you can, then reload.", "Deine Daten sind gespeichert – nur das gerade Geöffnete noch nicht. Schließ es ab, wenn es geht, und lade dann neu.")
+        : T("Your data is saved. Reload and carry on.", "Deine Daten sind gespeichert. Lade neu, dann geht es weiter.");
+    $("oopsGo").textContent = T("Reload", "Neu laden"); $("oopsBk").textContent = T("Save a backup", "Backup sichern"); $("oopsX").textContent = T("Close", "Schließen");
+    $("oopsX").hidden = false; $("oops").querySelector(".oops-btns").classList.toggle("bk", !safe);
+    $("oopsGo").className = safe ? "btn primary" : "btn"; $("oopsBk").className = safe ? "btn" : "btn primary";
+    $("oopsGo").onclick = () => { flushPending(); location.reload(); }; $("oopsBk").onclick = () => exportJson(); $("oopsX").onclick = () => { $("oops").hidden = true; };
+    $("oops").hidden = false; $(safe ? "oopsGo" : "oopsBk").focus({ preventScroll: true });
+  }
+  window.addEventListener("error", (ev) => { if (ev.error || ev.message) showErr(ev.error || ev.message); });
+  window.addEventListener("unhandledrejection", (ev) => { showErr(ev.reason); });
 
   /* ================= Backup & export ================= */
   function lastBackupDays() { try { const v = localStorage.getItem(BACKUP_KEY); return v ? Math.floor((Date.now() - Date.parse(v)) / 864e5) : null; } catch { return null; } }
@@ -1652,6 +1905,9 @@
       const base = [s.date.split("-").reverse().join("."), s.time || "", SPORTS[s.sport].de];
       if (isLift(s)) {
         for (const e of s.ex) { const x = exOf(e.id); let n = 0; e.sets.forEach((st) => { lines.push(base.concat([q(s.name), q(x.de), q(hasLv(x) ? x.lv[lvKey(x, e.lv)][1] : ""), x.group, st.wu ? "A" : st.drop ? "D" : ++n, st.wu ? "Aufwärmen" : st.drop ? "Dropsatz" : "", e.ss ? "ja" : "", num(dispW(st.w)), st.r || "", st.t || "", st.rir != null ? st.rir : "", x.kind === "kg" && !st.wu && !st.drop ? num(Math.round(dispW(e1rmOf(+st.w, +st.r)) * 10) / 10) : "", Math.round(s.dur / 60), "", "", "", q(s.note), q(notes[e.id] || "")]).join(";")); }); }
+      } else if (hasHx(s)) {   // 2.1 · Hyrox: one line per part, changes as their own lines
+        const row = (name, no, g, t, d) => lines.push(base.concat([q(s.kind === "Training" ? "Hyrox" : `Hyrox-${s.kind || "Simulation"}`), q(name), q(hxCat(s.hx.cat)), "", no, "", "", num(g && g.w ? dispW(g.w) : ""), g && g.n ? g.n : "", t || "", "", "", Math.round(s.dur / 60), num(d ? Math.round(toD(d / 1000) * 1000) / 1000 : ""), q(s.kind || ""), s.rpe || "", q(s.note), q("")]).join(";"));
+        s.hx.seg.forEach((g, i) => { row(HX[g.k].de, i + 1, g, g.t, g.d); if (g.rx != null) row("Roxzone", "", null, g.rx, 0); }); if (s.hx.rox != null) row("Roxzone", "", null, s.hx.rox, 0);
       } else lines.push(base.concat([q(s.name || ""), "", "", "", "", "", "", "", "", "", "", "", Math.round(s.dur / 60), num(s.dist ? Math.round(toD(s.dist) * 100) / 100 : ""), q(s.kind || ""), s.rpe || "", q(s.note), q("")]).join(";"));
     }
     if (kind === "train") { offer(`pft-training-${todayISO()}.csv`, "\ufeff" + lines.join("\r\n")); return; }
@@ -1760,6 +2016,8 @@
     $("onb").hidden = false; document.body.classList.add("onbopen"); paintOnb();
   }
   function closeOnb() { $("onb").hidden = true; document.body.classList.remove("onbopen"); db.settings.onb = true; persist(); onb = null; render(); }
+  const onbFiles = (other) => `${other ? `<label class="choice filechoice"><b>${esc(T("Data from another app", "Daten aus anderer App"))}</b><span>${esc(T("Hevy or Strong (CSV export)", "Hevy oder Strong (CSV-Export)"))}</span><input type="file" id="onbImport" accept=".csv,text/csv,text/plain"></label>` : ""}
+        <label class="choice filechoice"><b>${esc(T("Load a PFT backup", "PFT-Backup laden"))}</b><span>${esc(T("From another phone or the browser", "Von einem anderen Handy oder dem Browser"))}</span><input type="file" id="onbBackup" accept=".json,application/json"></label>`;
   function paintOnb() {
     const o = onb; if (!o) return;
     const dots = `<div class="onb-dots" aria-hidden="true">${[1, 2, 3].map((k) => `<i class="${k <= o.step ? "on" : ""}"></i>`).join("")}</div>`;
@@ -1771,14 +2029,18 @@
     else if (o.step === 2) body = `<h2>${esc(T("How often a week?", "Wie oft pro Woche?"))}</h2><p>${esc(T("Your weekly goal – every sport counts. Three is a good start.", "Dein Wochenziel – jede Sportart zählt. Drei ist ein guter Anfang."))}</p>
       <div class="seg seven">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<button type="button" data-onb="goal" data-k="${n}" aria-pressed="${n === o.goal}">${n}</button>`).join("")}</div>
       <button type="button" class="btn primary" data-onb="next">${esc(T("Next", "Weiter"))}</button>`;
-    else if (o.step === 3) body = o.sub === "plans" ? `<h2>${esc(T("Pick a plan", "Plan wählen"))}</h2><p>${esc(T("Exercises, sets and reps are ready – change anything later.", "Übungen, Sätze und Wiederholungen sind fertig – alles später änderbar."))}</p>
+    else if (o.step === 3 && !liftOn()) {   // 2.0.2 · no strength training: start with your sport (or a meal), no strength plans
+      const S = sportsOn();
+      body = `<h2>${esc(T("How do you want to start?", "Womit anfangen?"))}</h2><div class="onb-list">${S.map((k, i) => `<button type="button" class="choice${i ? "" : " pri"}" data-onb="sport" data-k="${k}"><b>${esc(k === "run" ? T("Log your first run", "Ersten Lauf eintragen") : k === "hyrox" ? T("Log your first Hyrox session", "Erstes Hyrox-Training eintragen") : T("Log your first football session", "Erstes Fußball-Training eintragen"))}</b><span>${esc(k === "run" ? T("Distance and time – PFT works out your pace", "Strecke und Zeit – PFT rechnet deine Pace") : k === "hyrox" ? T("Training, simulation or race", "Training, Simulation oder Rennen") : T("Training or match", "Training oder Spiel"))}</span></button>`).join("")}
+        ${areaOn("food") ? `<button type="button" class="choice${S.length ? "" : " pri"}" data-onb="meal"><b>${esc(T("Log your first meal", "Erste Mahlzeit eintragen"))}</b><span>${esc(T("Just type what you ate", "Einfach eintippen, was du gegessen hast"))}</span></button>` : ""}
+        ${onbFiles(S.length > 0)}</div>`;
+    } else if (o.step === 3) body = o.sub === "plans" ? `<h2>${esc(T("Pick a plan", "Plan wählen"))}</h2><p>${esc(T("Exercises, sets and reps are ready – change anything later.", "Übungen, Sätze und Wiederholungen sind fertig – alles später änderbar."))}</p>
         <div class="onb-list">${Object.entries(programs()).map(([k, [name, tpls]]) => `<button type="button" class="choice" data-onb="prog" data-k="${k}"><b>${esc(name)}</b><span>${esc(tpls.map((t) => t[0]).join(" · "))}</span></button>`).join("")}</div>
         <button type="button" class="linkbtn" data-onb="back">‹ ${esc(T("Back", "Zurück"))}</button>`
       : `<h2>${esc(T("How do you want to start?", "Womit anfangen?"))}</h2>
         <div class="onb-list"><button type="button" class="choice pri" data-onb="plans"><b>${esc(T("A ready plan", "Fertiger Plan"))}</b><span>${esc(T("Full body, upper/lower, push/pull/legs, calisthenics", "Ganzkörper, Ober-/Unterkörper, Push/Pull/Beine, Calisthenics"))}</span></button>
         <button type="button" class="choice" data-onb="own"><b>${esc(T("My own plan", "Eigener Plan"))}</b><span>${esc(T("Build it from 100+ exercises", "Aus über 100 Übungen zusammenstellen"))}</span></button>
-        <label class="choice filechoice"><b>${esc(T("Data from another app", "Daten aus anderer App"))}</b><span>${esc(T("Hevy or Strong (CSV export)", "Hevy oder Strong (CSV-Export)"))}</span><input type="file" id="onbImport" accept=".csv,text/csv,text/plain"></label>
-        <label class="choice filechoice"><b>${esc(T("Load a PFT backup", "PFT-Backup laden"))}</b><span>${esc(T("From another phone or the browser", "Von einem anderen Handy oder dem Browser"))}</span><input type="file" id="onbBackup" accept=".json,application/json"></label></div>`;
+        ${onbFiles(true)}</div>`;
     $("onbBody").innerHTML = top + body;
   }
   function onbApply1() { if (onb.areas.size) { const hide = { ...db.settings.hide }; for (const k of ["gym", "cali", "run", "hyrox", "fb", "food"]) hide[k] = !onb.areas.has(k); db.settings.hide = hide; } }
@@ -1788,7 +2050,9 @@
     if (a === "skip") { if (onb.step === 1) { onb.step = 2; paintOnb(); return; } if (onb.step === 2) { onb.step = 3; paintOnb(); return; } closeOnb(); return; }
     if (a === "area") { if (onb.areas.has(k)) onb.areas.delete(k); else onb.areas.add(k); b.setAttribute("aria-pressed", String(onb.areas.has(k))); return; }
     if (a === "goal") { onb.goal = +k; document.querySelectorAll('[data-onb="goal"]').forEach((x) => x.setAttribute("aria-pressed", String(+x.dataset.k === onb.goal))); return; }
-    if (a === "next") { if (onb.step === 1) onbApply1(); if (onb.step === 2) db.settings.weekGoal = onb.goal; onb.step++; persist(); paintOnb(); return; }
+    if (a === "next") { if (onb.step === 1) onbApply1(); if (onb.step === 2) setWeekGoal(onb.goal); onb.step++; if (onb.step === 2 && !liftOn() && !sportsOn().length) onb.step = 3; persist(); paintOnb(); return; }   // only food: no training goal to ask for
+    if (a === "sport") { closeOnb(); openAct(null, k); return; }
+    if (a === "meal") { closeOnb(); selectTab("food"); openMeal(null); return; }
     if (a === "plans") { onb.sub = "plans"; paintOnb(); return; }
     if (a === "back") { onb.sub = null; paintOnb(); return; }
     if (a === "prog") { const P = programs()[k]; if (!P) return; const made = P[1].map(([name, items]) => ({ id: newId() + Math.random().toString(36).slice(2, 5), name, items: items.map(([ex, sets, reps, lv]) => ({ ex, sets, reps, ...(lv != null ? { lv } : {}) })) })); db.templates = db.templates.concat(made); closeOnb(); toast(T(`${P[0]} is ready – start it on Today`, `${P[0]} ist bereit – auf „Heute“ starten`)); return; }
@@ -1821,7 +2085,7 @@
   let impLoading = null, impRes = null, impText = "";
   function loadImportLib() {
     if (window.PFTIMPORT) return Promise.resolve();
-    if (!impLoading) impLoading = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "import.js?v=645c09f3"; sc.onload = () => res(); sc.onerror = () => { impLoading = null; rej(new Error("import.js")); }; document.head.appendChild(sc); });
+    if (!impLoading) impLoading = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "import.js?v=9eea1c8a"; sc.onload = () => res(); sc.onerror = () => { impLoading = null; rej(new Error("import.js")); }; document.head.appendChild(sc); });
     return impLoading;
   }
   async function importOther(input) {
@@ -1830,26 +2094,35 @@
     try { impText = await file.text(); } catch { toast(T("The file couldn't be read", "Die Datei konnte nicht gelesen werden")); return; }
     importRead();
   }
-  function importRead(unit) {
-    const r = window.PFTIMPORT.read(impText, unit);
+  function importRead(unit, dunit) {
+    const r = window.PFTIMPORT.read(impText, unit, dunit);
     if (r.error) { toast(T("Not a Hevy or Strong export (CSV) – nothing was changed.", "Kein Hevy- oder Strong-Export (CSV) – nichts wurde geändert.")); return; }
-    if (r.needUnit) { ask(T("Which unit are the weights in?", "In welcher Einheit sind die Gewichte?"), `<p>${esc(T("The file doesn't say whether the weights are kg or lb.", "Die Datei sagt nicht, ob die Gewichte kg oder lb sind."))}</p>`, [{ label: "kg", cls: "primary", fn: () => importRead("kg") }, { label: "lb", fn: () => importRead("lb") }, { label: T("Cancel", "Abbrechen") }]); return; }
+    if (r.needUnit) { ask(T("Which unit are the weights in?", "In welcher Einheit sind die Gewichte?"), `<p>${esc(T("The file doesn't say whether the weights are kg or lb.", "Die Datei sagt nicht, ob die Gewichte kg oder lb sind."))}</p>`, [{ label: "kg", cls: "primary", fn: () => importRead("kg", dunit) }, { label: "lb", fn: () => importRead("lb", dunit) }, { label: T("Cancel", "Abbrechen") }]); return; }
+    if (r.needDist) { ask(T("Which unit are the distances in?", "In welcher Einheit sind die Strecken?"), `<p>${esc(T("The file contains runs or other cardio, but doesn't say whether the distances are km or miles.", "Die Datei enthält Läufe oder anderes Cardio, sagt aber nicht, ob die Strecken Kilometer oder Meilen sind."))}</p>`, [{ label: "km", cls: "primary", fn: () => importRead(unit, "km") }, { label: T("miles", "Meilen"), fn: () => importRead(unit, "mi") }, { label: T("Cancel", "Abbrechen") }]); return; }
     if (!r.workouts.length) { toast(T("No workouts with sets found in the file.", "In der Datei sind keine Trainings mit Sätzen.")); return; }
     impRes = r;
     const opts = [...EX.values()].filter((x) => !x.hidden && !x.missing).sort((a, b) => exName(a).localeCompare(exName(b), LANG));
-    const rows = r.names.map((o, k) => { const sg = window.PFTIMPORT.suggest(o.name); return `<div class="maprow"><span class="mn">${esc(o.name)}<small>${esc(pl(o.n, "workout"))}</small></span><select class="psel" data-imp="${k}" aria-label="${esc(o.name)}"><option value="">${esc(T("➕ Create new", "➕ Neu anlegen"))}</option>${opts.map((x) => `<option value="${esc(x.id)}"${x.id === sg ? " selected" : ""}>${esc(exName(x))}</option>`).join("")}</select></div>`; }).join("");
-    const df = (iso) => dateFmt.format(isoDate(iso));
-    ask(T(`Import from ${r.app === "hevy" ? "Hevy" : "Strong"}`, `Import aus ${r.app === "hevy" ? "Hevy" : "Strong"}`), `<dl class="impprev"><div><dt>${esc(T("Workouts", "Trainings"))}</dt><dd>${nf0.format(r.workouts.length)}</dd></div><div><dt>${esc(T("Period", "Zeitraum"))}</dt><dd>${esc(df(r.from))} – ${esc(df(r.to))}</dd></div><div><dt>${esc(T("Exercises", "Übungen"))}</dt><dd>${nf0.format(r.names.length)}</dd></div><div><dt>${esc(T("Not recognised", "Nicht erkannt"))}</dt><dd>${nf0.format(r.bad + r.skipped.length)} ${esc(T("rows", "Zeilen"))}</dd></div></dl>
-      ${r.skipped.length ? `<p class="hint">${esc(T(`Rows without weight/reps aren't imported (e.g. cardio): ${[...new Set(r.skipped)].slice(0, 4).join(", ")}${r.skipped.length > 4 ? " …" : ""}`, `Zeilen ohne Gewicht/Wdh. werden nicht importiert (z. B. Cardio): ${[...new Set(r.skipped)].slice(0, 4).join(", ")}${r.skipped.length > 4 ? " …" : ""}`))}</p>` : ""}
+    // not quite certain → on top and marked; new exercises get a muscle group from the name
+    const L = r.names.map((o, k) => ({ o, k, m: window.PFTIMPORT.match(o.name), g: window.PFTIMPORT.groupFor(o.name) })).sort((a, b) => (a.m.sure === b.m.sure ? b.o.n - a.o.n : a.m.sure ? 1 : -1));
+    const rows = L.map(({ o, k, m, g }) => `<div class="maprow${m.sure ? "" : " unsure"}"><span class="mn">${esc(o.name)}<small>${esc(pl(o.n, "workout"))}${m.sure ? "" : ` · <b>${esc(T("please check", "bitte prüfen"))}</b>${m.near ? ` – ${esc(T(`similar to ${exName(exOf(m.near))}`, `ähnlich wie ${exName(exOf(m.near))}`))}` : ""}`}</small></span>
+      <span class="mapsel"><select class="psel" data-imp="${k}" aria-label="${esc(o.name)}"><option value="">${esc(T("➕ Create new", "➕ Neu anlegen"))}</option>${opts.map((x) => `<option value="${esc(x.id)}"${x.id === m.id ? " selected" : ""}>${esc(exName(x))}</option>`).join("")}</select>
+      <select class="psel" data-impg="${k}" aria-label="${esc(T(`Muscle group for ${o.name}`, `Muskelgruppe für ${o.name}`))}"${m.id ? " hidden" : ""}>${GROUPS.map((x) => `<option value="${esc(x)}"${x === g ? " selected" : ""}>${esc(groupName(x))}</option>`).join("")}</select></span></div>`).join("");
+    const df = (iso) => dateFmt.format(isoDate(iso)), un = L.filter((x) => !x.m.sure).length;
+    ask(T(`Import from ${r.app === "hevy" ? "Hevy" : "Strong"}`, `Import aus ${r.app === "hevy" ? "Hevy" : "Strong"}`), `<dl class="impprev"><div><dt>${esc(T("Workouts", "Trainings"))}</dt><dd>${nf0.format(r.lifts)}</dd></div>${r.runs ? `<div><dt>${esc(T("Runs", "Läufe"))}</dt><dd>${nf0.format(r.runs)}</dd></div>` : ""}${r.others ? `<div><dt>${esc(T("Other sports", "Andere Sportarten"))}</dt><dd>${nf0.format(r.others)}</dd></div>` : ""}<div><dt>${esc(T("Period", "Zeitraum"))}</dt><dd>${esc(df(r.from))} – ${esc(df(r.to))}</dd></div><div><dt>${esc(T("Exercises", "Übungen"))}</dt><dd>${nf0.format(r.names.length)}</dd></div><div><dt>${esc(T("Not recognised", "Nicht erkannt"))}</dt><dd>${nf0.format(r.bad + r.skipped.length)} ${esc(T("rows", "Zeilen"))}</dd></div></dl>
+      ${r.skipped.length ? `<p class="hint">${esc(T(`Rows PFT can't use, not imported: ${[...new Set(r.skipped)].slice(0, 4).join(", ")}${new Set(r.skipped).size > 4 ? " …" : ""}`, `Zeilen, die PFT nicht verwenden kann, werden nicht importiert: ${[...new Set(r.skipped)].slice(0, 4).join(", ")}${new Set(r.skipped).size > 4 ? " …" : ""}`))}</p>` : ""}
       ${r.unknownCols.length ? `<p class="hint">${esc(T(`Unknown columns, ignored: ${r.unknownCols.join(", ")}`, `Unbekannte Spalten, ignoriert: ${r.unknownCols.join(", ")}`))}</p>` : ""}
-      <span class="label">${esc(T("Match the exercises", "Übungen zuordnen"))}</span><div class="maplist">${rows}</div>`,
+      ${rows ? `<span class="label">${esc(T("Match the exercises", "Übungen zuordnen"))}</span>${un ? `<p class="hint">${esc(T("Other equipment or another variant gets its own exercise, so your history stays right. Please check the marked ones.", "Anderes Gerät oder eine andere Variante bekommt eine eigene Übung, damit dein Verlauf stimmt. Die markierten bitte prüfen."))}</p>` : ""}<div class="maplist">${rows}</div>` : ""}`,
       [{ label: T("Import", "Importieren"), cls: "primary", fn: importCommit }, { label: T("Cancel", "Abbrechen") }]);
-    const map = {}; r.names.forEach((o, k) => { const el = document.querySelector(`select[data-imp="${k}"]`); map[o.name] = el ? el.value : ""; }); impRes.map = map;
+    impRes.map = Object.fromEntries(L.map((x) => [x.o.name, x.m.id])); impRes.groups = Object.fromEntries(L.map((x) => [x.o.name, x.g]));
   }
-  document.addEventListener("change", (ev) => { const t = ev.target; if (t.dataset && t.dataset.imp != null && impRes) impRes.map[impRes.names[+t.dataset.imp].name] = t.value; });
+  document.addEventListener("change", (ev) => {
+    const t = ev.target; if (!t.dataset || !impRes) return;
+    if (t.dataset.imp != null) { impRes.map[impRes.names[+t.dataset.imp].name] = t.value; const g = document.querySelector(`select[data-impg="${t.dataset.imp}"]`); if (g) g.hidden = !!t.value; }
+    if (t.dataset.impg != null) impRes.groups[impRes.names[+t.dataset.impg].name] = t.value;
+  });
   function importCommit() {
     if (!impRes) return;
-    const out = window.PFTIMPORT.build(impRes, impRes.map || {});
+    const out = window.PFTIMPORT.build(impRes, impRes.map || {}, impRes.groups || {});
     if (!out.sessions.length) { toast(out.dup ? T("Already imported – nothing new.", "Schon importiert – nichts Neues.") : T("Nothing to import.", "Nichts zu importieren.")); impRes = null; return; }
     db.exercises = db.exercises.concat(out.newEx); db.sessions = db.sessions.concat(out.sessions);
     db.settings.lastImport = { at: new Date().toISOString(), app: impRes.app, ids: out.sessions.map((x) => x.id), ex: out.newEx.map((e) => e.id) };
@@ -1862,7 +2135,10 @@
     db.sessions = db.sessions.filter((x) => !ids.has(x.id));
     const used = new Set(db.sessions.flatMap((x) => (x.ex || []).map((e) => e.id)));
     db.exercises = db.exercises.filter((e) => !ex.has(e.id) || used.has(e.id));
-    db.settings.lastImport = null; persist(); ver++; render(); toast(T("Import undone", "Import rückgängig gemacht"));
+    // an earlier import (the other app) can be undone next
+    const rest = db.sessions.filter((x) => /^imp-/.test(x.id)).sort((a, b) => (b.created || "").localeCompare(a.created || "")), app2 = rest.length ? rest[0].imp || L.app : "";
+    const ids2 = rest.filter((x) => (x.imp || app2) === app2);
+    db.settings.lastImport = ids2.length ? { at: ids2[0].created || new Date().toISOString(), app: app2, ids: ids2.map((x) => x.id), ex: db.exercises.filter((e) => /^u:imp-/.test(e.id)).map((e) => e.id) } : null; persist(); ver++; render(); toast(T("Import undone", "Import rückgängig gemacht"));
   }
   /* 2.0 · delete everything – with a backup offer first and typing the word to confirm */
   function askWipe() {
@@ -1891,6 +2167,9 @@
     out.push({ id: newId() + "cs", name: T("Skills", "Skills"), items: [{ ex: "c:handstand", sets: 4, reps: "20–30", lv: 1 }, { ex: "c:front-lever", sets: 4, reps: "8–12", lv: 1 }, { ex: "c:muscle-up", sets: 3, reps: "3–5", lv: 1 }, { ex: "c:lsit", sets: 3, reps: "10–20", lv: 1 }], ...(example ? { example: true } : {}) });
     db.templates = db.templates.concat(out); persist(); return out;
   }
+  /* two sample simulations (Men): parts + changes = 1:22:14 and 1:25:48 */
+  const exHx = (late) => { const t = late ? [285, 272, 291, 198, 296, 301, 302, 345, 305, 295, 303, 128, 311, 318, 331, 412] : [289, 279, 301, 214, 309, 322, 316, 371, 318, 301, 320, 131, 327, 334, 352, 436], sum = t.reduce((a, b) => a + b, 0), rox = (late ? 4934 : 5148) - sum, seg = hxPlan("full", HX_W.m).map((g, i) => ({ ...g, t: t[i] }));
+    for (let i = 0, left = rox; i < 15; i++) { const r = i === 14 ? left : Math.round(rox / 15); seg[i].rx = r; left -= r; } return { f: "full", cat: "m", seg }; };
   function loadExamples() {
     let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const tpls = loadSampleTemplates(true), today = todayISO(), ws = weekStart(today), sessions = [];
@@ -1935,7 +2214,7 @@
         const pace = (kind === "Tempo" ? 300 : 340) - prog * 2 + Math.round(rnd() * 12);
         sessions.push({ id: newId() + "r" + w + day, sport: "run", date, time: "07:30", dur: Math.round(pace * km), dist: km, kind, rpe: kind === "Tempo" ? 7 : 4, note: "", created: stamp, example: true });
       });
-      if (w % 2 === 0) { const date = addDays(wk, 3); if (date <= today) sessions.push({ id: newId() + "h" + w, sport: "hyrox", date, time: "19:00", dur: w === 4 ? 82 * 60 + 14 : 60 * 60, kind: w === 4 ? "Simulation" : "Training", rpe: w === 4 ? 9 : 7, note: w === 4 ? T("Wall balls at the end were hard", "Wall Balls am Ende hart") : "", created: stamp, example: true }); }
+      if (w % 2 === 0) { const date = addDays(wk, 3); if (date <= today) sessions.push({ id: newId() + "h" + w, sport: "hyrox", date, time: "19:00", dur: w === 4 ? 82 * 60 + 14 : w === 10 ? 85 * 60 + 48 : 60 * 60, kind: w === 4 || w === 10 ? "Simulation" : "Training", ...(w === 4 || w === 10 ? { dist: 8, hx: exHx(w === 4) } : {}), rpe: w === 4 ? 9 : 7, note: w === 4 ? T("Wall balls at the end were hard", "Wall Balls am Ende hart") : "", created: stamp, example: true }); }
       { const date = addDays(wk, 6); if (date <= today && w % 4 !== 1) sessions.push({ id: newId() + "f" + w, sport: "fb", date, time: "15:00", dur: (w % 2 ? 90 : 75) * 60, kind: w % 2 ? "Spiel" : "Training", ...(w % 2 && rnd() > 0.5 ? { goals: 1 } : {}), ...(w % 2 && rnd() > 0.6 ? { assists: 1 } : {}), rpe: 7, note: "", created: stamp, example: true }); }
     }
     // the latest push day in a different order: incline press and shoulder press first, bench press third (and a bit weaker)
@@ -2176,8 +2455,9 @@
     applyTheme();
     applyStatic();
     /* Deep links (Home Screen shortcuts): #start #live #meal #scan #weight #food #mymeals #progress #body #history #reports #cali #workouts #run #hyrox #fb #more */
-    try { deep = (location.hash || "").replace(/^#/, "").toLowerCase(); } catch { deep = ""; }
-    const DEEP = ["start", "live", "meal", "scan", "weight", "food", "mymeals", "progress", "body", "history", "reports", "cali", "workouts", "run", "hyrox", "fb", "more", "settings"];
+    let planHash = "";
+    try { deep = (location.hash || "").replace(/^#/, ""); if (/^plan=/.test(deep)) { planHash = location.href; deep = "plan"; } deep = deep.toLowerCase(); } catch { deep = ""; }
+    const DEEP = ["plan", "start", "live", "meal", "scan", "weight", "food", "mymeals", "progress", "body", "history", "reports", "cali", "workouts", "run", "hyrox", "fb", "more", "settings"];
     const into = (t, extra) => { state.tab = t; state.stack = state.stacks[t]; if (extra) state.stack.push(...extra); };
     if (deep === "start" || (!deep && openMode() === "start")) { if (draft) into("train", [{ v: "live" }]); else pendingStart = true; }
     else if (deep === "live" && draft) into("train", [{ v: "live" }]);
@@ -2200,6 +2480,7 @@
     if (deep === "meal" || deep === "scan") openMeal(null);
     if (deep === "scan") openScan("meal");
     if (deep === "weight") openWeight();
+    if (planHash) openPlanLink(planHash);
     tickRest();
     refreshUndoInfo();
     if (!db.settings.onb && appEmpty() && !draft && !deep) setTimeout(() => { if (!db.settings.onb && appEmpty()) openOnboarding(false); }, splashDone ? 0 : 50);
@@ -2225,7 +2506,11 @@
         .catch((e) => out(e && e.name === "NotAllowedError" ? T("✗ Not allowed. iPhone Settings → Apps → Safari → Camera → Allow.", "✗ Nicht erlaubt. iPhone-Einstellungen → Apps → Safari → Kamera → Erlauben.") : T(`✗ ${(e && e.name) || "Error"}`, `✗ ${(e && e.name) || "Fehler"}`), false));
       return;
     }
-    if (k === "upd") { checkUpdate(); return out(T(`PFT ${VERSION} · checked – if there is a new version, a note appears at the top.`, `PFT ${VERSION} · geprüft – gibt es eine neue Version, erscheint oben ein Hinweis.`), true); }
+    if (k === "upd") {
+      out(T("Checking …", "Wird geprüft …"));
+      checkUpdate().then((r) => out(!r ? T(`PFT ${VERSION} · couldn't check – offline?`, `PFT ${VERSION} · Prüfung nicht möglich – offline?`) : r.waiting || r.installing || newVer ? T("A new version is there – the note at the top loads it.", "Eine neue Version ist da – der Hinweis oben lädt sie.") : T(`PFT ${VERSION} · up to date.`, `PFT ${VERSION} · aktuell.`), !!r));
+      return;
+    }
   }
   function devStore() {
     const el = $("dt-store"); if (!el) return;
@@ -2244,17 +2529,57 @@
   }
   document.addEventListener("visibilitychange", () => { wakeSync(); if (document.visibilityState === "visible") checkUpdate(); });
 
-  /* ================= 2.0 · "New version – reload" =================
-     The service worker swaps in a new version in the background. The page says so and reloads only when you tap –
-     never during a workout or an open meal. */
-  let hadSW = false, newVer = false;
-  try { hadSW = !!(navigator.serviceWorker && navigator.serviceWorker.controller); } catch { /* ignore */ }
-  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadSW) { newVer = true; updateNotice(); } hadSW = true; });
-  function checkUpdate() { try { navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {}); } catch { /* ignore */ } }
+  /* ================= 2.0.2 · "New version – reload" =================
+     A new version is fetched in the background and waits. It takes over when you tap the note (the page then reloads once)
+     or when PFT is started again – never during a workout or an open meal. */
+  const BUILD = window.PFT_BUILD || "", SWC = (() => { try { return navigator.serviceWorker || null; } catch { return null; } })();
+  const UPD_KEY = "pft.upd";
+  let hadSW = !!(SWC && SWC.controller), newVer = false, updating = false, reloaded = false, quiet = false;
+  const busyNow = () => !!(draft && !draft.editOf) || !!(typeof mealDraft !== "undefined" && mealDraft);
+  function reloadOnce() { if (reloaded) return; reloaded = true; location.reload(); }
+  /* which version is waiting? */
+  const askBuild = (w) => new Promise((res) => {
+    const t = setTimeout(() => res(null), 1500);
+    try { const ch = new MessageChannel(); ch.port1.onmessage = (e) => { clearTimeout(t); res(String(e.data)); }; w.postMessage({ t: "build" }, [ch.port2]); } catch { clearTimeout(t); res(null); }
+  });
+  async function applyUpdate() {
+    if (updating) return; updating = true;
+    try { await flushPending(); } catch { /* ignore */ }
+    let w = null; try { const r = await SWC.getRegistration(); w = r && r.waiting; } catch { /* ignore */ }
+    if (!w) return reloadOnce();
+    w.postMessage({ t: "activate" }); setTimeout(reloadOnce, 4000);   // normally "controllerchange" reloads right away
+  }
+  async function swWaiting(w, atStart) {
+    if (!w || updating) return;
+    const b = await askBuild(w);
+    if (b && b === BUILD) { quiet = true; w.postMessage({ t: "activate" }); return; }   // this page already is the new version
+    if (atStart && b && !busyNow()) {   // PFT was just opened: a restart is the moment to switch
+      let tried = null; try { tried = sessionStorage.getItem(UPD_KEY); sessionStorage.setItem(UPD_KEY, b); } catch { tried = b; }
+      if (tried !== b) return applyUpdate();
+    }
+    newVer = true; updateNotice();
+  }
+  async function swInit() {
+    if (!SWC) return;
+    SWC.addEventListener("controllerchange", () => {
+      if (!hadSW) { hadSW = true; return; }           // first start
+      if (quiet) { quiet = false; newVer = false; updateNotice(); return; }
+      if (updating || !busyNow()) reloadOnce();       // the new version is in charge now (tapped here or in another tab)
+      else { newVer = true; updateNotice(); }
+    });
+    const track = (w, reg) => { if (w) w.addEventListener("statechange", () => { if (w.state === "installed" && SWC.controller) swWaiting(reg.waiting || w); }); };
+    try {
+      const at = performance.now(), reg = (await SWC.getRegistration()) || (await SWC.ready);
+      reg.addEventListener("updatefound", () => track(reg.installing, reg));
+      if (reg.waiting && SWC.controller) swWaiting(reg.waiting, performance.now() - at < 3000);
+      else track(reg.installing, reg);
+      if (SWC.controller) SWC.controller.postMessage({ t: "heal" });
+    } catch { /* no service worker here */ }
+  }
+  function checkUpdate() { return SWC ? SWC.getRegistration().then((r) => r && r.update().then(() => r)).catch(() => null) : Promise.resolve(null); }
   function updateNotice() {
     const el = $("updbar"); if (!el) return;
-    const busy = !!(draft && !draft.editOf) || !!(typeof mealDraft !== "undefined" && mealDraft);
-    el.hidden = !newVer || busy || !tabActive;
+    el.hidden = !newVer || busyNow() || !tabActive;
   }
 
   /* ================= 1.9.1 · Only one active tab =================
@@ -2325,8 +2650,9 @@
     const el = $("tabLockGo"); if (el) el.addEventListener("click", takeOver);
     let active = true;
     try { active = await claimTab(); } catch { active = true; }
-    if (!active) { tabActive = false; setLocale(); showTabLock(); return; }
-    await boot(); booted = true;
-    const ub = $("updGo"); if (ub) ub.addEventListener("click", () => location.reload());
+    if (!active) { tabActive = false; setLocale(); showTabLock(); window.PFT_UP = true; swInit(); return; }
+    await boot(); booted = true; window.PFT_UP = true;
+    const ub = $("updGo"); if (ub) ub.addEventListener("click", applyUpdate);
+    swInit();
   }
-  startApp().catch((e) => { console.error(e); try { render(); } catch { /* ignore */ } });
+  startApp().catch((e) => { console.error(e); try { setLocale(); render(); window.PFT_UP = true; } catch { /* boot.js shows its page */ } showErr(e); });

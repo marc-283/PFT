@@ -1,4 +1,4 @@
-/* PFT 2.0.1 – Food parser and the built-in food list (values per 100 g). */
+/* PFT 2.1.0 – Food parser and the built-in food list (values per 100 g). */
 "use strict";
   /* ================= Foods =================
      Typical values per 100 g (liquids: per 100 ml), rounded averages from common German and US food tables.
@@ -186,11 +186,29 @@
   }
   /* Split "5 eier, 2 scheiben brot\n200g hähnchen" into lines, read amount + unit + food from each */
   const chunkKey = (s) => fold(s).replace(/\s+/g, " ").trim();
-  function splitMeal(text) { return String(text || "").replace(/(\d),(\d)/g, "$1.$2").split(/[\n,;]+|\s+\+\s+|\s+und\s+|\s+and\s+|\s+&\s+/i).map((s) => s.trim()).filter(Boolean); }
+  /* pieces of the line with the separator in front: a plain "und"/"and" ties a piece closer to the one before than a comma */
+  function splitMeal(text) {
+    const L = String(text || "").replace(/(\d),(\d)/g, "$1.$2").split(/([\n,;]+|\s+\+\s+|\s+und\s+|\s+and\s+|\s+&\s+)/i), out = [];
+    for (let i = 0; i < L.length; i += 2) { const t = L[i].trim(); if (t) out.push({ t, and: i > 0 && /[a-z&+]/i.test(L[i - 1]) }); }
+    return out;
+  }
+  /* 2.0.2 · amounts: "1 1/2" and "2½" are one number, "3-4", "3 bis 4", "zwei bis drei" are the middle (3.5, 3.5, 2.5) */
+  const RANGE_W = Object.keys(NUM_WORDS).filter((k) => NUM_WORDS[k] >= 1 && k !== "an").sort((a, b) => b.length - a.length).join("|");
+  const RANGE_N = /(^|[^\d.])(\d+(?:\.\d+)?)\s*(g|gr|gramm|ml|kg|l|el|tl)?\s*(?:-|–|—|\bbis\b|\bto\b|\boder\b|\bor\b)\s*(\d+(?:\.\d+)?)(?![\d.]*\s*-?\s*up\b)/g;
+  const RANGE_T = new RegExp(`\\b(${RANGE_W})\\s*(?:-|–|—|\\bbis\\b|\\bto\\b|\\boder\\b|\\bor\\b)\\s*(${RANGE_W})\\b`, "g");
+  const mid = (a, b) => String(Math.round(((a + b) / 2) * 1000) / 1000);
+  function amounts(s) {
+    s = s.replace(/(\d+)\s*½/g, (m, a) => ` ${+a + 0.5} `).replace(/(\d+)\s*¼/g, (m, a) => ` ${+a + 0.25} `).replace(/(\d+)\s*¾/g, (m, a) => ` ${+a + 0.75} `);
+    s = s.replace(/½/g, " 0.5 ").replace(/¼/g, " 0.25 ").replace(/¾/g, " 0.75 ");
+    s = s.replace(/(^|[^\d./])(\d{1,2})\s+(\d)\s*\/\s*(\d)(?!\d)/g, (m, p, a, b, c) => (+b < +c ? `${p}${(+a + +b / +c).toFixed(3)} ` : m));
+    s = s.replace(/(\d+)\s*\/\s*(\d+)/g, (m, a, b) => (+b ? ` ${(+a / +b).toFixed(3)} ` : m));
+    s = s.replace(/(\d)\s*,\s*(\d)/g, "$1.$2");
+    s = s.replace(RANGE_T, (m, a, b) => (NUM_WORDS[b] > NUM_WORDS[a] ? ` ${mid(NUM_WORDS[a], NUM_WORDS[b])} ` : m));
+    return s.replace(RANGE_N, (m, p, a, u, b) => (+b > +a && +b <= +a * 5 ? `${p} ${mid(+a, +b)} ` : m));
+  }
   function parseItem(raw, ov) {
-    let s = " " + fold(raw).replace(/½/g, " 0.5 ").replace(/¼/g, " 0.25 ").replace(/¾/g, " 0.75 ") + " ";
-    s = s.replace(/(\d+)\s*\/\s*(\d+)/g, (m, a, b) => ` ${(+a / +b).toFixed(3)} `);
-    s = s.replace(/(\d)\s*,\s*(\d)/g, "$1.$2").replace(/(\d)([a-z])/g, "$1 $2").replace(/([a-z])(\d)/g, "$1 $2").replace(/%/g, " ");
+    let s = amounts(" " + fold(raw) + " ");
+    s = s.replace(/(\d)([a-z])/g, "$1 $2").replace(/([a-z])(\d)/g, "$1 $2").replace(/%/g, " ");
     const toks = s.replace(/[^a-z0-9. ]+/g, " ").split(/\s+/).filter(Boolean);
     const nums = [], name = [];
     let unit = null, qty = null;
@@ -249,28 +267,78 @@
     const syn = r.food.syn;
     return r.q.filter((v) => !syn.some((sy) => sy.some((w) => wLoose(v, w))));
   }
+  /* 2.0.2 · how many pieces does the first part have? "2 Scheiben Brot" → 2 */
+  const piecesOf = (r) => (r && r.food && !isMass(r.unit) && r.unit !== "kg" && r.unit !== "l" && r.qty > 1 ? r.qty : 1);
+  const isBread = (r) => !!r && !!r.food && r.food.cat === "bread" && (r.unit === "slice" || r.unit === "pc");
+  const TOP_CATS = new Set(["dairy", "meat", "fish", "plant", "nuts", "veg", "sauce", "sweet"]);
+  /* a real topping: an ordinary portion of it is small (a slice of cheese, a spoon of jam, an egg) */
+  const isTopping = (r) => !!r.food && !isLiq(r.food) && TOP_CATS.has(r.food.cat) && r.g > 0 && r.g <= 60;
+  function timesRow(r, n) { if (!r.food || !(n > 1)) return r; for (const k of ["qty", "g", "kcal", "p", "f", "c"]) r[k] = k === "g" || k === "qty" ? Math.round(r[k] * n * 1000) / 1000 : r[k] * n; return r; }
+  const JE = "\u0001", stripJe = (t) => t.replace(/\u0001/g, "").replace(/\s+/g, " ").trim();
+  /* "mit je", "je", "jeweils", "… each" → a marker in front of the part it belongs to */
+  const markJe = (t) => t.replace(/\s+(?:mit|with)\s+(?:je(?:weils)?|each)\s+/gi, ` mit ${JE}`).replace(/\s+(?:je|jeweils)\s+(?=\S)/gi, ` mit ${JE}`).replace(/\s+(?:mit|with)\s+([^\u0001]+?)\s+(?:each|jeweils)$/i, ` mit ${JE}$1`);
   function withSplit(chunk, ov) {
-    const whole = parseItem(chunk, ov);
+    const each = chunk.includes(JE), whole = parseItem(stripJe(chunk), ov);
     if (whole.fixed) return [whole];
     const parts = chunk.split(MIT_RE).map((x) => x.trim()).filter(Boolean);
     if (parts.length < 2) return [whole];
-    const rows = parts.map((x) => parseItem(x, ov));
+    const rows = parts.map((x) => { const r = parseItem(stripJe(x), ov); if (x.startsWith(JE)) r.each = true; return r; });
     const restHasAmount = rows.slice(1).some((r) => r.qtyIn != null);
-    if (!restHasAmount && whole.food && coversAll(whole.q, whole.food)) return [whole];
-    // the second part without an amount: one normal portion – in a drink, milk and the like only a dash (30 ml)
-    const lead = rows[0].food;
+    if (!each && !restHasAmount && whole.food && coversAll(whole.q, whole.food)) return [whole];
+    // the second part without an amount: one normal portion – in a drink, milk and the like only a dash (30 ml);
+    // on bread, rolls and toast one portion per piece; with "je"/"each" the amount counts for every piece
+    const lead = rows[0].food, n = piecesOf(rows[0]);
     for (const r of rows.slice(1)) {
-      if (!r.food || r.qtyIn != null) continue;
+      if (!r.food) continue;
+      if (r.each) { timesRow(r, n); continue; }
+      if (r.qtyIn != null) continue;
       if (lead && isLiq(lead) && isLiq(r.food) && (DRINKY.has(lead.id) || /coffee|kaffee|tea|tee/.test(fold(lead.en + " " + lead.de)))) {
         const g = 30, k = g / 100; Object.assign(r, { qty: g, unit: "ml", g, warn: false, kcal: r.food.kcal * k, p: r.food.p * k, f: r.food.f * k, c: r.food.c * k });
-      }
+      } else if (isBread(rows[0]) && isTopping(r)) timesRow(r, n);
     }
     return rows;
   }
+  /* 2.0.2 · "ohne Dressing", "without sugar", "no cheese", "keine Soße": what follows is not entered, only shown.
+     Fixed names ("Pizza ohne Käse") win; "Cola ohne Zucker" is the sugar-free one. */
+  const NEG = "ohne|without|no|kein(?:e|en|em|er|es)?";
+  const NEG_AT = new RegExp(`^(?:${NEG})\\s+(.+)$`, "i"), NEG_IN = new RegExp(`^(.*?\\S)\\s+(${NEG})\\s+(.+?)(?=\\s+(?:mit|with|${NEG})\\s+|$)(.*)$`, "i");
+  const ZERO_OF = { coke: "colazero", energy: "energyzero", beer: "nabeer" };
+  function cutNeg(t, ov) {
+    const out = []; let keep = "";
+    for (let k = 0; k < 6; k++) {
+      const m = t.match(NEG_IN); if (!m) break;
+      const base = keep + m[1], full = parseItem(stripJe(`${base} ${m[2]} ${m[3]}`), ov);
+      if (full.fixed || (full.food && coversAll(full.q, full.food))) { keep = `${base} ${m[2]} ${m[3]}`; t = m[4]; if (!t.trim()) break; continue; }
+      out.push(m[3].trim()); t = base + m[4]; keep = "";
+    }
+    return { t: (keep + (keep && t === keep ? "" : t)).trim(), out };
+  }
+  const NEG_CATS = new Set(["sauce", "veg", "nuts"]), NEG_IDS = new Set(["sugar", "butter", "gouda", "milk", "cream"]);
   function parseMeal(text, ov) {
-    const out = [];
-    for (const chunk of splitMeal(text)) {
-      const rows = MIT_RE.test(chunk) ? withSplit(chunk, ov) : [parseItem(chunk, ov)];
+    const out = []; let ctx = null, negBefore = false;   // ctx: pieces of the bread (or anything) before, for "und Käse" and "je 1 Scheibe"
+    const note = (r, w) => { if (w.length) r.without = (r.without || []).concat(w); };
+    for (const { t: piece, and } of splitMeal(text)) {
+      const prev = out[out.length - 1];
+      let chunk = piece, m = /^no[\s-]*name/i.test(piece) ? null : chunk.match(NEG_AT);
+      if (m && !prev) { out.push({ raw: piece, key: chunkKey(piece), food: null, note: true, name: "", without: [m[1].trim()] }); negBefore = true; continue; }
+      if (m) {   // "Döner, ohne Soße"
+        const k = m[1].split(MIT_RE); note(prev, [k[0].trim()]); negBefore = true;
+        if (k.length < 2) continue; chunk = k.slice(1).join(" mit ");
+      } else if (negBefore && and && prev) {   // "ohne Zwiebeln und Tomaten": the second one is meant as well – unless it is a food of its own ("ohne Soße und Pommes")
+        const r = parseItem(chunk, ov);
+        if (r.food && !r.fixed && r.qtyIn == null && (NEG_CATS.has(r.food.cat) || NEG_IDS.has(r.food.id))) { note(prev, [chunk]); continue; }
+      }
+      const cut = cutNeg(chunk, ov); chunk = markJe(cut.t); negBefore = cut.out.length > 0;
+      const lead0 = chunk.startsWith(JE) || /^(?:je|jeweils)\s+/i.test(chunk);
+      if (lead0) chunk = chunk.replace(/^\u0001|^(?:je|jeweils)\s+/i, "");
+      const rows = MIT_RE.test(chunk) ? withSplit(chunk, ov) : [parseItem(stripJe(chunk), ov)];
+      if (rows[0] && rows[0].food && cut.out.some((w) => /zucker|sugar|alkohol|alcohol/i.test(w)) && ZERO_OF[rows[0].food.id] && FOOD_BY.get(ZERO_OF[rows[0].food.id])) {
+        const z = FOOD_BY.get(ZERO_OF[rows[0].food.id]), r = rows[0], k = r.g / 100; Object.assign(r, { food: z, kcal: z.kcal * k, p: z.p * k, f: z.f * k, c: z.c * k, guess: false });
+      }
+      note(rows[0], cut.out);
+      if (ctx && lead0) timesRow(rows[0], ctx.n);
+      else if (ctx && ctx.bread && and && rows.length === 1 && rows[0].qtyIn == null && !rows[0].fixed && isTopping(rows[0])) timesRow(rows[0], ctx.n);
+      else ctx = { n: piecesOf(rows[0]), bread: isBread(rows[0]) };
       for (const r of rows) {
         out.push(r);
         const left = leftovers(r); if (!left.length) continue;
@@ -279,7 +347,7 @@
         for (const v of left) {
           if (MODS.has(v)) continue;
           const own = parseItem(v, ov);
-          if (own.food && own.score >= 95 && own.food.id !== r.food.id) { own.raw = v; out.push(own); }
+          if (own.food && own.score >= 95 && own.food.id !== r.food.id) { own.raw = v; if (isBread(r) && isTopping(own)) timesRow(own, piecesOf(r)); out.push(own); }
           else skip.push(v);
         }
         if (skip.length) r.left = skip;
