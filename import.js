@@ -1,4 +1,4 @@
-/* PFT 2.1.0 */
+/* PFT 2.2.0 */
 /* PFT 2.0 · Import from Hevy and Strong (CSV export) – loaded on demand.
    Columns are read by their names, not their position; anything unknown is shown, never guessed.
    Weights are stored in kg, sessions get a stable id (app + start + title), so importing the same file twice doubles nothing. */

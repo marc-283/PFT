@@ -3,8 +3,8 @@
    · The app always starts from its own cache, right away – the network is only asked when nothing is stored.
    · A new version is fetched in the background and waits. It takes over when you tap "New version – reload" or restart PFT,
      so a page that is still open never gets files of another version. */
-const PREFIX = "pft-", CACHE = "pft-2.1.0-866d77eb", BUILD = "866d77eb";
-const FILES = ["index.html", "style.css?v=9c15d964", "data.js?v=a02b2a71", "foods.js?v=427ae279", "views.js?v=3522776a", "app.js?v=90441473", "pdf.js?v=98968e7d", "import.js?v=9eea1c8a", "splash.jpg?v=be78e36b", "manifest.webmanifest", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "fonts/barlow-latin-400-normal.woff2", "fonts/barlow-latin-500-normal.woff2", "fonts/barlow-latin-600-normal.woff2", "fonts/barlow-latin-700-normal.woff2", "fonts/barlow-condensed-latin-600-normal.woff2", "fonts/barlow-condensed-latin-700-normal.woff2", "fonts/barlow-condensed-latin-800-normal.woff2"];
+const PREFIX = "pft-", CACHE = "pft-2.2.0-a7933232", BUILD = "a7933232";
+const FILES = ["index.html", "style.css?v=c8533c9b", "data.js?v=37023e35", "foods.js?v=fbc501a7", "views.js?v=7d3529fa", "app.js?v=426073d5", "pdf.js?v=edb728c7", "import.js?v=968a9f96", "splash.jpg?v=be78e36b", "manifest.webmanifest", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "fonts/barlow-latin-400-normal.woff2", "fonts/barlow-latin-500-normal.woff2", "fonts/barlow-latin-600-normal.woff2", "fonts/barlow-latin-700-normal.woff2", "fonts/barlow-condensed-latin-600-normal.woff2", "fonts/barlow-condensed-latin-700-normal.woff2", "fonts/barlow-condensed-latin-800-normal.woff2"];
 const LAZY = ["zxing.min.js?v=a5740af3"]; /* loaded on first use (barcode scanner) and then kept offline */
 const own = () => caches.open(CACHE);
 const abs = (f) => new URL(f, self.location.href).href;

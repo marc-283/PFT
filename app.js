@@ -1,4 +1,4 @@
-/* PFT 2.1.0 – Taps, sheets, gestures, timers, barcode scanner and app start. */
+/* PFT 2.2.0 – Taps, sheets, gestures, timers, barcode scanner and app start. */
 "use strict";
 
   /* ================= 2.1 · extra actions (Hyrox, week plan, sharing …) – looked up by the click handler ================= */
@@ -300,7 +300,7 @@
     } catch { /* no haptics here */ }
   }
   /* which taps get a tick: choices, toggles and the moments that matter – not every button */
-  const HAPTIC = { "set-done": "medium", "rir-pick": "select", "prog-seg": "select", "p-group": "select", "p-adj": "select", "rep-cmp": "select", "rep-long": "select", "pdf-theme": "select", "rep-type": "select", "meal-save": "success", "finish": "success", "w-save": "success", "m-fx": "select", "mi-sug": "select" };
+  const HAPTIC = { "set-done": "medium", "rir-pick": "select", "prog-seg": "select", "p-group": "select", "p-adj": "select", "rep-cmp": "select", "rep-long": "select", "rep-focus": "select", "pdf-theme": "select", "rep-type": "select", "meal-save": "success", "finish": "success", "w-save": "success", "m-fx": "select", "mi-sug": "select" };
 
   /* ================= 1.8: content appears while you scroll =================
      On a new screen the first blocks come in one after another; blocks further down fade up when they scroll into view.
@@ -709,7 +709,10 @@
         if (nr.length === 1) { markRep("repSeen", nr); openIn("prog", "report", nr[0].id); } else { state.repType = nr.length ? nr[nr.length - 1].type : state.repType; openIn("prog"); }
         break;
       }
-      case "rep-type": state.repType = arg; render(); break;
+      case "rep-type": state.repType = arg; state.repMore = false; render(); break;
+      case "rep-focus": { state.repFocus = arg; lsSet(REP_FOCUS_KEY, arg); const rv = state.stack[state.stack.length - 1].v === "report"; render(); if (rv) window.scrollTo(0, 0); break; }   // 2.2
+      case "rep-more": state.repMore = !state.repMore; render(); break;
+      case "rep-custom-open": state.repCustomOpen = !state.repCustomOpen; render(); break;
       case "rep-cmp": state.repCmp = arg; render(); break;
       case "rep-metric": state.repMetric = arg; render(); break;
       case "rep-open": { const p = periodFromId(arg); if (!p) break; if (p.type !== "c") { markRep("repSeen", [p]); markRep("repNoted", [p]); } go("report", p.id); break; }
@@ -2085,7 +2088,7 @@
   let impLoading = null, impRes = null, impText = "";
   function loadImportLib() {
     if (window.PFTIMPORT) return Promise.resolve();
-    if (!impLoading) impLoading = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "import.js?v=9eea1c8a"; sc.onload = () => res(); sc.onerror = () => { impLoading = null; rej(new Error("import.js")); }; document.head.appendChild(sc); });
+    if (!impLoading) impLoading = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "import.js?v=968a9f96"; sc.onload = () => res(); sc.onerror = () => { impLoading = null; rej(new Error("import.js")); }; document.head.appendChild(sc); });
     return impLoading;
   }
   async function importOther(input) {

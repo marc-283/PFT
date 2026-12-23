@@ -1,4 +1,4 @@
-/* PFT 2.1.0 – Food parser and the built-in food list (values per 100 g). */
+/* PFT 2.2.0 – Food parser and the built-in food list (values per 100 g). */
 "use strict";
   /* ================= Foods =================
      Typical values per 100 g (liquids: per 100 ml), rounded averages from common German and US food tables.
