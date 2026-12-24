@@ -1,6 +1,17 @@
 # PFT – Änderungen
 
-Was in 2.2.0 neu ist, steht in **README.md**.
+Was in 2.3.0 neu ist, steht in **README.md**.
+
+## Neu in 2.2.0
+
+- **Berichte wie in PFM:** Unter Fortschritt → Berichte wählst du oben, worum es geht – **Gesamt**, **Training** oder **Essen** – und darunter den Zeitraum: **Woche, Monat, Quartal, Halbjahr oder Jahr**. Der letzte fertige Bericht steht groß oben, mit drei Kennzahlen und „Neu“. Darunter kommen der laufende Zeitraum und alle früheren, jeweils mit Kurzinfo und Veränderung zum Zeitraum davor. „Eigener Zeitraum“ steht am Ende der Liste.
+- **Wochenberichte:** KW für KW, verglichen mit der Vorwoche oder der Vorjahreswoche. Auf „Heute“ erscheinen sie nicht, damit es dort ruhig bleibt.
+- **Trainingsbericht:** Belastung, Vergleich, **Wochenziel Woche für Woche**, Rhythmus, Fortschritt, Kraftkurven, **jede Sportart im Detail** (Gym, Calisthenics, Laufen mit Pace, längstem und schnellstem Lauf, Hyrox, Fußball) und **„Was du am meisten machst“** – Übungen und Pläne, auch was du öfter als sonst gemacht hast.
+- **Essensbericht:** Tage im Kalorien- oder Eiweißziel, Vergleich (auch mit dem Schnitt der letzten Zeiträume), Makros und Eiweiß pro kg. Dazu ein **Kalender mit den Kalorien jedes Tages** – antippen zeigt, was du gegessen hast. Bei langen Zeiträumen gibt es stattdessen den Schnitt je Wochentag. Außerdem **Mahlzeiten**, **woher die Kalorien kommen** (nach Kategorie), **was du am meisten isst** und dein Körpergewicht mit Trend und grobem Bedarf.
+- **Gesamtbericht:** alles zusammen, dazu „Training & Essen“ – was du an Trainingstagen und an Ruhetagen isst.
+- Im Bericht wechselst du oben direkt zwischen Gesamt, Training und Essen. Das **PDF** gibt es für alle drei, kurz oder ausführlich, hell oder dunkel.
+- Hinweise wie „Am Wochenende deutlich mehr“ oder „Weniger Eiweiß an Trainingstagen“ stehen im passenden Bericht. Sind Kalorien ausgeblendet, zeigt der Essensbericht Eiweiß.
+- **Helles Design:** Die Texte im Bericht sind dunkler und besser lesbar.
 
 ## Neu in 2.1.0
 

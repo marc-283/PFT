@@ -1,4 +1,4 @@
-/* PFT 2.2.0 – Texts (EN/DE), sports and exercises, helpers, storage (IndexedDB) and the data model. */
+/* PFT 2.3.0 – Texts (EN/DE), sports and exercises, helpers, storage (IndexedDB) and the data model. */
 "use strict";
   const VERSION = window.PFT_VERSION || "1.2.0";
 
@@ -14,7 +14,7 @@
     exercise: ["exercise", "exercises", "Übung", "Übungen"], set: ["set", "sets", "Satz", "Sätze"], rep: ["rep", "reps", "Wdh.", "Wdh."], run: ["run", "runs", "Lauf", "Läufe"],
     record: ["record", "records", "Rekord", "Rekorde"], week: ["week", "weeks", "Woche", "Wochen"], match: ["match", "matches", "Spiel", "Spiele"], goal: ["goal", "goals", "Tor", "Tore"],
     assist: ["assist", "assists", "Vorlage", "Vorlagen"], entry: ["entry", "entries", "Eintrag", "Einträge"], meal: ["meal", "meals", "Mahlzeit", "Mahlzeiten"], food: ["food", "foods", "Lebensmittel", "Lebensmittel"],
-    day: ["day", "days", "Tag", "Tage"], "session-day": ["training day", "training days", "Trainingstag", "Trainingstage"], point: ["point", "points", "Punkt", "Punkte"], item: ["item", "items", "Zutat", "Zutaten"], level: ["level", "levels", "Stufe", "Stufen"], skill: ["skill", "skills", "Skill", "Skills"]
+    day: ["day", "days", "Tag", "Tage"], "session-day": ["training day", "training days", "Trainingstag", "Trainingstage"], "training day": ["training day", "training days", "Trainingstag", "Trainingstage"], "rest day": ["rest day", "rest days", "Ruhetag", "Ruhetage"], "hard set": ["hard set", "hard sets", "harter Satz", "harte Sätze"], "complete day": ["complete day", "complete days", "vollständiger Tag", "vollständige Tage"], point: ["point", "points", "Punkt", "Punkte"], item: ["item", "items", "Zutat", "Zutaten"], level: ["level", "levels", "Stufe", "Stufen"], skill: ["skill", "skills", "Skill", "Skills"]
   };
   let nf, nf1, nf0, dFmt, dateFmt, dayMonth, monthFmt, monthLong, monShort, wdShort;
   function setLocale() {
@@ -227,7 +227,12 @@
         if (typeof indexedDB === "undefined" || !indexedDB) return fin(null);
         const rq = indexedDB.open(IDB_NAME, 1);
         rq.onupgradeneeded = () => { try { rq.result.createObjectStore(IDB_STORE); } catch { /* exists */ } };
-        rq.onsuccess = () => fin(rq.result);
+        rq.onsuccess = () => {
+          const d = rq.result;
+          // 2.3 · iOS can drop the connection while PFT is in the background; an update of the database must never hang
+          try { d.onclose = () => { if (idb === d) idb = null; }; d.onversionchange = () => { try { d.close(); } catch { /* ignore */ } if (idb === d) idb = null; }; } catch { /* ignore */ }
+          fin(d);
+        };
         rq.onerror = () => fin(null);
         rq.onblocked = () => fin(null);
         setTimeout(() => fin(null), 5000);
@@ -246,6 +251,23 @@
   }
   const idbGet = (k) => idbDo("readonly", (st) => st.get(k));
   const idbPut = (k, v) => idbDo("readwrite", (st) => st.put(v, k));
+  /* 2.3 · Safari sometimes loses the database while PFT was in the background ("Connection to Indexed Database server lost",
+     InvalidStateError). Then: open it again and repeat the write exactly once. Only if that fails too, the write counts as failed. */
+  async function idbPutSafe(k, v) {
+    try { await idbPut(k, v); return; } catch (e) { if (e && e.name === "QuotaExceededError") throw e; }
+    try { if (idb) idb.close(); } catch { /* ignore */ }
+    idb = await idbOpen();
+    if (!idb) throw new Error("idb reopen failed");
+    await idbPut(k, v);
+  }
+  /* 2.3 · back in PFT after a while: check the connection, open it again if it is gone (queued behind running writes) */
+  async function idbCheck() {
+    if (storeMode !== "idb" || partial || !hasIDB()) return;
+    if (idb) { try { await idbDo("readonly", (st) => st.count()); return; } catch { try { idb.close(); } catch { /* ignore */ } idb = null; } }
+    idb = await idbOpen();
+  }
+  const idbRecheck = () => { saveChain = saveChain.then(idbCheck, idbCheck).catch(() => {}); };
+  try { document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") idbRecheck(); }); window.addEventListener("pageshow", (e) => { if (e.persisted) idbRecheck(); }); } catch { /* ignore */ }
   /* ---------- slim meal items ---------- */
   function packItem(it) {
     if (!it || it.i != null) return it;
@@ -358,7 +380,7 @@
     if (!idb && !partial && hasIDB() && Date.now() >= idbRetryAt) { idbRetryAt = Date.now() + 10000; idb = await idbOpen(); }
     if (idb) {
       try {
-        await idbPut(IDB_KEY, snap);
+        await idbPutSafe(IDB_KEY, snap);
         storeMode = "idb"; saveFails = 0; saveOk = true;
         if (lsCopy) { try { localStorage.removeItem(KEY); lsCopy = false; } catch { /* ignore */ } }
         return;

@@ -1,6 +1,6 @@
 # PFT als echte iPhone-App (Xcode + Capacitor)
 
-Stand: Dezember 2026 · passt zu PFT 2.2.0
+Stand: Dezember 2026 · passt zu PFT 2.3.0
 
 ## Kurz: Geht das mit dem App Store – und für Freunde?
 

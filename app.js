@@ -1,4 +1,4 @@
-/* PFT 2.2.0 – Taps, sheets, gestures, timers, barcode scanner and app start. */
+/* PFT 2.3.0 – Taps, sheets, gestures, timers, barcode scanner and app start. */
 "use strict";
 
   /* ================= 2.1 · extra actions (Hyrox, week plan, sharing …) – looked up by the click handler ================= */
@@ -246,6 +246,7 @@
     if (focusId && root.contains($(focusId))) { const el = $(focusId); el.focus({ preventScroll: true }); if (caret && el.setSelectionRange) try { el.setSelectionRange(caret[0], caret[1]); } catch { /* not a text field */ } }
     root.querySelectorAll("textarea.grow").forEach(growTitle);
     if (root.querySelector(".devtest")) devStore();
+    if (root.querySelector("#storeInfo")) storeInfo();
     charts.forEach((c) => drawChart($(c.id), { ...c.cfg, onScrub: (i) => scrubTo(c, i, $(c.id + "Val"), $(c.id + "Sub")) }));
     cmpCharts.forEach((c) => drawCmp($(c.id), c.cfg));
     if (state.full) renderFull();
@@ -712,6 +713,8 @@
       case "rep-type": state.repType = arg; state.repMore = false; render(); break;
       case "rep-focus": { state.repFocus = arg; lsSet(REP_FOCUS_KEY, arg); const rv = state.stack[state.stack.length - 1].v === "report"; render(); if (rv) window.scrollTo(0, 0); break; }   // 2.2
       case "rep-more": state.repMore = !state.repMore; render(); break;
+      case "rcal-day": calDay(a, arg); break;   // 2.3 · tap a day in the report calendar
+      case "rcal-close": { const cal = a.closest(".cal"); if (cal) calDay(cal.querySelector(".cal-d.sel"), null); break; }
       case "rep-custom-open": state.repCustomOpen = !state.repCustomOpen; render(); break;
       case "rep-cmp": state.repCmp = arg; render(); break;
       case "rep-metric": state.repMetric = arg; render(); break;
@@ -2088,7 +2091,7 @@
   let impLoading = null, impRes = null, impText = "";
   function loadImportLib() {
     if (window.PFTIMPORT) return Promise.resolve();
-    if (!impLoading) impLoading = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "import.js?v=968a9f96"; sc.onload = () => res(); sc.onerror = () => { impLoading = null; rej(new Error("import.js")); }; document.head.appendChild(sc); });
+    if (!impLoading) impLoading = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "import.js?v=3b81c7bc"; sc.onload = () => res(); sc.onerror = () => { impLoading = null; rej(new Error("import.js")); }; document.head.appendChild(sc); });
     return impLoading;
   }
   async function importOther(input) {
@@ -2514,6 +2517,19 @@
       checkUpdate().then((r) => out(!r ? T(`PFT ${VERSION} · couldn't check – offline?`, `PFT ${VERSION} · Prüfung nicht möglich – offline?`) : r.waiting || r.installing || newVer ? T("A new version is there – the note at the top loads it.", "Eine neue Version ist da – der Hinweis oben lädt sie.") : T(`PFT ${VERSION} · up to date.`, `PFT ${VERSION} · aktuell.`), !!r));
       return;
     }
+  }
+  /* 2.3 · "Storage: IndexedDB · 7.0 MB used · of about 120 GB available · kept permanently: yes" */
+  const mbTxt = (b) => (b >= 1e9 ? `${nf1.format(b / 1e9)} GB` : `${nf1.format(Math.max(0.1, b / 1e6))} MB`);
+  function storeInfo() {
+    if (storeMode !== "idb") return;
+    let used = 0; try { used = new Blob([JSON.stringify(packDb(db))]).size; } catch { used = 0; }
+    const put = (q, p) => { const el = $("storeInfo"); if (!el) return;
+      el.textContent = `${T("Storage: IndexedDB", "Speicher: IndexedDB")} · ${T(`${mbTxt(used)} used`, `${mbTxt(used)} belegt`)}${q ? ` · ${T(`of about ${mbTxt(q)} available`, `von ca. ${mbTxt(q)} verfügbar`)}` : ""}${p == null ? "" : ` · ${T("kept permanently", "dauerhaft gespeichert")}: ${p ? T("yes", "ja") : T("no", "nein")}`}`; };
+    put(0, null);
+    try {
+      const S = navigator.storage;
+      Promise.all([S && S.estimate ? S.estimate().catch(() => null) : null, S && S.persisted ? S.persisted().catch(() => null) : null]).then(([e, p]) => put(e && e.quota ? e.quota : 0, p == null ? null : !!p));
+    } catch { /* not supported */ }
   }
   function devStore() {
     const el = $("dt-store"); if (!el) return;

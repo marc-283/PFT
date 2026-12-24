@@ -1,4 +1,4 @@
-/* PFT 2.2.0 – Charts and all screens. */
+/* PFT 2.3.0 – Charts and all screens. */
 "use strict";
   /* ================= Derived data (rebuilt when data changes) ================= */
   let memo = { ver: -1 };
@@ -1111,7 +1111,7 @@
         <span class="label">${esc(T("Your data", "Deine Daten"))}</span>
         <p>${esc(STANDALONE ? T(`Everything is stored only on this ${deviceName}, inside PFT. Nothing is sent anywhere and it works offline. If you remove PFT from your Home Screen, its data is deleted too – so save a backup now and then, e.g. to iCloud Drive.`, `Alles liegt nur auf diesem ${deviceName}, direkt in PFT. Nichts wird irgendwohin geschickt, und es funktioniert ohne Internet. Wenn du PFT vom Home-Bildschirm löschst, sind auch die Daten weg – sichere also regelmäßig ein Backup, z. B. in iCloud Drive.`) : T("In this view the data lives only in this browser. Add PFT to your Home Screen and save backups regularly.", "In dieser Ansicht liegen die Daten nur in diesem Browser. Füge PFT zum Home-Bildschirm hinzu und sichere regelmäßig ein Backup."))}</p>
         <p>${esc(T("Last backup", "Letztes Backup"))}: ${esc(lastBackupText())} · ${pl(db.sessions.length, "session")}, ${pl(db.meals.length, "meal")}${db.weights.length ? `, ${pl(db.weights.length, "entry")} ${T("weight", "Gewicht")}` : ""}.</p>
-        <p class="hint">${esc(storeMode === "idb" ? T("Storage: IndexedDB – room for many years of data.", "Speicher: IndexedDB – Platz für viele Jahre Daten.") : T("Storage: browser storage (limited). Make backups regularly.", "Speicher: Browser-Speicher (begrenzt). Bitte regelmäßig Backups sichern."))}</p>
+        <p class="hint" id="storeInfo">${esc(storeMode === "idb" ? T("Storage: IndexedDB – room for many years of data.", "Speicher: IndexedDB – Platz für viele Jahre Daten.") : T("Storage: browser storage (limited). Make backups regularly.", "Speicher: Browser-Speicher (begrenzt). Bitte regelmäßig Backups sichern."))}</p>
         <div class="btnrow">
           <button class="btn primary" data-action="export-json">${esc(T("Save backup", "Backup sichern"))}</button>
           <label class="btn filebtn">${esc(T("Load backup", "Backup laden"))}<input type="file" id="importFile" accept=".json,application/json"></label>
@@ -2699,7 +2699,7 @@
   let pdfLoading = null;
   function loadPdfLib() {
     if (window.PFTPDF) return Promise.resolve();
-    if (!pdfLoading) pdfLoading = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "pdf.js?v=edb728c7"; sc.onload = () => res(); sc.onerror = () => { pdfLoading = null; rej(new Error("pdf.js")); }; document.head.appendChild(sc); });
+    if (!pdfLoading) pdfLoading = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "pdf.js?v=cbf6e112"; sc.onload = () => res(); sc.onerror = () => { pdfLoading = null; rej(new Error("pdf.js")); }; document.head.appendChild(sc); });
     return pdfLoading;
   }
   function repPdfBytes(R, long, themeName) {
@@ -2951,8 +2951,11 @@
     para(R.S.join(" "), dark ? { size: 9.8, lh: 14.6, color: Tm.soft, after: 12 } : { font: "sr", size: 10.8, lh: 15.8, color: Tm.ink, after: 12 });
     if (FT) { h2(T("Load & recovery", "Belastung & Erholung"), 110, R.running ? "" : T("as of the end of the period", "Stand Ende des Zeitraums"));
     verdictBlock(); }
-    h2(T("Assessment", "Einschätzung"), 90);
-    twoLists(A.warn.slice(0, long ? 6 : 4), A.good.slice(0, long ? 6 : 4), T("To watch", "Zu beachten"), T("Went well", "Positiv"), Tm.neg, Tm.pos);
+    {  // 2.3 · the heading moves to the next page together with its lists (no lonely heading at the bottom of a page)
+      const aw = A.warn.slice(0, long ? 6 : 4), ag = A.good.slice(0, long ? 6 : 4), cw2 = (CW - 26) / 2, hh = (l) => l.reduce((s, it) => s + itemH(it, cw2), 0) || 18;
+      h2(T("Assessment", "Einschätzung"), Math.min(560, 22 + Math.max(hh(aw), hh(ag))));
+      twoLists(aw, ag, T("To watch", "Zu beachten"), T("Went well", "Positiv"), Tm.neg, Tm.pos);
+    }
     /* progress */
     if (FT) {
     const upL = R.imp.filter((x) => x.d > 1e-9);
@@ -3462,8 +3465,8 @@
   /* three numbers for the big card */
   function repCells(s, f) {
     const F = s.food, food = hideK() ? [T("Ø protein", "Ø Eiweiß"), F.days ? `${n0(F.p)} g` : "–", ""] : [T("Ø calories", "Ø Kalorien"), F.full ? `${n0(F.kcal)}` : "–", ""];
-    if (f === "food") return hideK() ? [food, [T("Protein goal", "Eiweißziel"), F.pHas ? `${F.pGoal}/${F.days}` : "–", F.pHas && F.pGoal / Math.max(1, F.days) >= 0.7 ? "pos" : ""], [T("Days logged", "Erfasste Tage"), String(F.days), ""]]
-      : [food, [T("Ø protein", "Ø Eiweiß"), F.days ? `${n0(F.p)} g` : "–", ""], [T("Days logged", "Erfasste Tage"), String(F.days), ""]];
+    if (f === "food") return hideK() ? [food, [T("Protein goal", "Eiweißziel"), F.pHas ? `${F.pGoal}/${F.days}` : "–", F.pHas && F.pGoal / Math.max(1, F.days) >= 0.7 ? "pos" : ""], [T("Logged", "Erfasst"), `${F.days} ${F.days === 1 ? T("day", "Tag") : T("days", "Tage")}`, ""]]
+      : [food, [T("Ø protein", "Ø Eiweiß"), F.days ? `${n0(F.p)} g` : "–", ""], [T("Logged", "Erfasst"), `${F.days} ${F.days === 1 ? T("day", "Tag") : T("days", "Tage")}`, ""]];
     const train = [[T("Training", "Training"), s.n ? repDur(s.dur) : "–", ""], [T("Sessions", "Einheiten"), String(s.n), ""]];
     if (f === "train") return train.concat([[T("Records", "Rekorde"), String(s.prs.length), s.prs.length ? "pos" : ""]]);
     return train.concat([F.days ? food : [T("Records", "Rekorde"), String(s.prs.length), s.prs.length ? "pos" : ""]]);
@@ -3480,42 +3483,6 @@
       if (F.days) return { t2: T(`Food only · ${pl(F.days, "day")} logged`, `Nur Essen · ${F.days} ${F.days === 1 ? "Tag" : "Tage"} erfasst`), v: kcalOrP(F), raw: 0, up: false };
     }
     return { t2: bits.join(" · "), v: s.n ? repDur(s.dur) : "–", raw: s.dur, up: true };
-  }
-  const repDeltaSmall = (cur, prev, up) => {
-    if (!(prev > 0) || !(cur > 0)) return "";
-    const q = (cur - prev) / prev;
-    return `<small class="${Math.abs(q) < 0.03 ? "" : up && q > 0 ? "pos" : ""}">${esc(pctTxt(q))}</small>`;
-  };
-  function viewReports(v, emb) {
-    if (state.repType === "c") { state.repType = "m"; state.repCustomOpen = true; }
-    const type = REP_TYPES.some((x) => x[0] === state.repType) ? state.repType : "m", f = repFocus(), t = todayISO();
-    const head = `${emb ? "" : `${backBar()}<h1 class="vtitle">${esc(T("Reports", "Berichte"))}</h1>`}<div class="repview">${repFocusSeg("repfocus")}
-      <div class="seg five repkinds" role="group" aria-label="${esc(T("Period", "Zeitraum"))}">${REP_TYPES.map(([k]) => `<button type="button" data-action="rep-type" data-arg="${k}" aria-pressed="${k === type}">${esc(repTypeName(k))}</button>`).join("")}</div>`;
-    const custom = repCustomHTML();
-    if (!firstDataDate()) return `${head}${emptyBox(T("No reports yet", "Noch keine Berichte"), esc(T("As soon as you log workouts, runs or meals, PFT writes a report for every week, month, quarter, half-year and year.", "Sobald du Trainings, Läufe oder Mahlzeiten einträgst, schreibt PFT für jede Woche, jeden Monat, jedes Quartal, Halbjahr und Jahr einen Bericht.")))}</div>`;
-    const list = periodList(type), cur = list.find((p) => isRunning(p)), done = list.filter((p) => !isRunning(p) && repHasFocus(repStatsP(p), f));
-    let feat = "";
-    if (done.length) {
-      const p = done[0], s = repStatsP(p), isNew = isNewRep(p);
-      feat = `<button class="card repfeat ${f}" data-action="rep-open" data-arg="${esc(p.id)}">
-        <span class="split"><span class="label">${esc(repKindName(type))}${f !== "all" ? ` · ${esc(focusName(f))}` : ""}${isNew ? ` <span class="repnew">${esc(T("New", "Neu"))}</span>` : ""}</span><span class="more">${esc(T("Open", "Öffnen"))} ›</span></span>
-        <span class="repfeat-t">${esc(periodName(p))}</span>${p.type === "w" ? `<span class="tile-s">${esc(weekSpan(p))}</span>` : ""}
-        <span class="repcells">${repCells(s, f).map(([l, val, c]) => `<span><span class="label">${esc(l)}</span><b class="${c}">${esc(val)}</b></span>`).join("")}</span></button>`;
-    }
-    const row = (p, run) => {
-      const s = repStatsP(p), info = repRowInfo(s, f), ps = repPrevStats(p), pi = repRowInfo(ps, f);
-      return `<button class="row" data-action="rep-open" data-arg="${esc(p.id)}"><span class="badge repbadge" aria-hidden="true">${run ? "…" : esc(periodTick(p))}</span><span class="main"><span class="t1">${esc(periodLong(p))}</span><span class="t2">${esc(run ? T("Running – interim report up to today", "Läuft noch – Zwischenstand bis heute") : info.t2)}</span></span><span class="val">${esc(info.v)}${repDeltaSmall(info.raw, pi.raw, info.up)}</span><span class="chev" aria-hidden="true">›</span></button>`;
-    };
-    const rest = done.slice(1), shown = state.repMore ? rest : rest.slice(0, 11);
-    return `${head}
-      ${feat || `<p class="hint">${esc(T("The first report is ready as soon as the first period is over.", "Der erste Bericht ist fertig, sobald der erste Zeitraum vorbei ist."))}</p>`}
-      <section class="sec repsec2">${cur && cur.from <= t ? row(cur, true) : ""}${shown.map((p) => row(p)).join("")}
-        ${rest.length > shown.length ? `<div class="btnrow" style="margin-top:12px"><button class="btn" data-action="rep-more">${esc(T(`Show all ${rest.length + 1}`, `Alle ${rest.length + 1} zeigen`))}</button></div>` : ""}
-        <button class="row" data-action="rep-custom-open" aria-expanded="${!!state.repCustomOpen}"><span class="badge repbadge" aria-hidden="true">↔</span><span class="main"><span class="t1">${esc(T("Your own period", "Eigener Zeitraum"))}</span><span class="t2">${esc(T("A training block, your holidays, the last 6 weeks …", "Ein Trainingsblock, dein Urlaub, die letzten 6 Wochen …"))}</span></span><span class="val"></span><span class="chev" aria-hidden="true">${state.repCustomOpen ? "⌄" : "›"}</span></button>
-        ${state.repCustomOpen ? custom : ""}</section>
-      <p class="hint">${esc(f === "food" ? T(`A report is finished as soon as its period is over – new ones are marked “New”. The food report shows ${hideK() ? "protein" : "calories"}, macros, meals, what you eat most and your body weight – short or detailed, also as a PDF.`, `Ein Bericht ist fertig, sobald sein Zeitraum vorbei ist – neue sind mit „Neu“ markiert. Der Essensbericht zeigt ${hideK() ? "Eiweiß" : "Kalorien"}, Makros, Mahlzeiten, was du am meisten isst, und dein Körpergewicht – kurz oder ausführlich, auch als PDF.`)
-        : f === "train" ? T("A report is finished as soon as its period is over – new ones are marked “New”. The training report shows load, rhythm, week goal, progress, every sport and what you do most – short or detailed, also as a PDF.", "Ein Bericht ist fertig, sobald sein Zeitraum vorbei ist – neue sind mit „Neu“ markiert. Der Trainingsbericht zeigt Belastung, Rhythmus, Wochenziel, Fortschritt, jede Sportart und was du am meisten machst – kurz oder ausführlich, auch als PDF.")
-          : T("A report is finished as soon as its period is over – new ones are marked “New”. Total shows training and food together – short or detailed, also as a PDF. Reports always use your current data.", "Ein Bericht ist fertig, sobald sein Zeitraum vorbei ist – neue sind mit „Neu“ markiert. „Gesamt“ zeigt Training und Essen zusammen – kurz oder ausführlich, auch als PDF. Berichte nutzen immer deine aktuellen Daten."))}</p></div>`;
   }
   function repCustomHTML() {
     const t = todayISO(), cu = state.repCustom || { from: addDays(t, -29), to: t };
@@ -3600,66 +3567,6 @@
     return sxx > 0 ? (sxy / sxx) * 7 : null;
   }
 
-  /* ================= 2.2 · The report ================= */
-  function viewReport(v) {
-    const p = periodFromId(v.p);
-    if (!p) return `${backBar()}${emptyBox(T("Not found", "Nicht gefunden"), "")}`;
-    const f = repFocus(), FT = f !== "food", FF = f !== "train";
-    const mode = p.type === "y" ? "prev" : state.repCmp, R = buildReport2(p, mode, f), a = R.cur, b = R.cmp, cs = periodShort(R.c), long = repLong(), th = pdfTheme();
-    if (!R.running && isNewRep(p)) markRep("repSeen", [p]);
-    const next = periodShift(p, 1), canNext = next.from <= todayISO(), prev = periodShift(p, -1), canPrev = prev.to >= (firstDataDate() || p.from);
-    const kindTxt = (p.type === "c" ? T("Report", "Bericht") : repKindName(p.type)) + (f !== "all" ? ` · ${focusName(f)}` : ""), title = periodName(p);
-    const bar = `<div class="st-bar"><span class="st-bar-t">${esc(p.type === "c" ? periodShort(p) : title)}</span>
-      <div class="miniseg" role="group" aria-label="${esc(T("Length", "Umfang"))}"><button type="button" data-action="rep-long" data-arg="0" aria-pressed="${!long}">${esc(T("Short", "Kurz"))}</button><button type="button" data-action="rep-long" data-arg="1" aria-pressed="${long}">${esc(T("Detailed", "Ausführlich"))}</button></div>
-      <button type="button" class="st-pdfpill" data-action="st-pdf">PDF</button><i class="st-prog" aria-hidden="true"></i></div>`;
-    const navB = (k, q, on) => `<button class="st-nav" data-action="rep-go" data-arg="${esc(q.id)}"${on ? "" : " disabled"}><span class="label">${k < 0 ? "‹ " + esc(T("Earlier", "Früher")) : esc(T("Later", "Später")) + " ›"}</span><b>${esc(periodName(q))}</b></button>`;
-    const more = `<div class="st-more">${navB(-1, prev, canPrev)}${navB(1, next, canNext)}</div>`;
-    const cmpPills = p.type === "y" ? "" : `<div class="st-cmpsel">${pills("rep-cmp", mode, [["prev", cmpName(p.type, "prev")], ["yoy", cmpName(p.type, "yoy")]], T("Compare with", "Vergleichen mit"))}</div>`;
-    const X = { R, a, b, cs, long, p, f, FT, FF };
-    const S = [];
-    S.push(scHero(X, kindTxt, title, cmpPills));
-    if (!repHasFocus(a, f)) {
-      S.push(`<div class="st-empty"><strong>${esc(f === "food" ? T("No food logged in this period", "In diesem Zeitraum ist kein Essen eingetragen") : f === "train" ? T("No training in this period", "In diesem Zeitraum ist kein Training eingetragen") : T("Nothing in this period", "In diesem Zeitraum ist nichts eingetragen"))}</strong><span>${esc(f === "food" ? T("Meals from this period show up here.", "Mahlzeiten aus diesem Zeitraum erscheinen hier.") : f === "train" ? T("Workouts, runs and other sports from this period show up here.", "Trainings, Läufe und andere Sportarten aus diesem Zeitraum erscheinen hier.") : T("Workouts, runs, meals and body weight from this period show up here.", "Trainings, Läufe, Mahlzeiten und Körpergewicht aus diesem Zeitraum erscheinen hier."))}</span></div>`);
-      return `${backBar()}<div class="story">${bar}${S.join("")}${more}</div>`;
-    }
-    const order = f === "food" ? [scFoodRing, scFoodCmp, scMacros, scFoodDays, scMeals, scSources, scFoodRepeat, scFoodBody, scNotes, scFoodTrend]
-      : f === "train" ? [scLoad, scCmp, scWeekGoal, scRhythm, scProgress, scCurves, scSports, scSportDetail, scTrainRepeat, scNotes, scTrend]
-        : [scLoad, scCmp, scTogether, scRhythm, scProgress, scCurves, scSports, scFoodAll, scBody, scNotes, scTrend];
-    for (const fn of order) { const h = fn(X); if (h) S.push(h); }
-    if (long) S.push(`<div class="st-details"><span class="st-kick">${esc(T("For reference", "Zum Nachschlagen"))}</span><h2 class="st-h">${esc(T("All details.", "Alle Details."))}</h2>${repDetailsHTML(R)}</div>`);
-    const paper = (t) => `<span class="st-paper ${t}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>`;
-    S.push(stScene("sc-pdf", `<div class="paperglow"></div>`, `<span class="st-kick rv">${esc(T("Export", "Export"))}</span><h2 class="st-h rv d1">${esc(T("As a PDF.", "Als PDF."))}</h2>
-      <p class="st-p rv d2">${esc(f === "food" ? T("To keep, print or send to your nutrition coach – in a light print look or in the dark app design.", "Zum Ablegen, Drucken oder für deine Ernährungsberatung – im hellen Drucklook oder im dunklen App-Design.") : T("To keep, print or send to your coach – in a light print look or in the dark app design.", "Zum Ablegen, Drucken oder für deinen Trainer – im hellen Drucklook oder im dunklen App-Design."))}</p>
-      <div class="st-themes rv d2" role="group" aria-label="Look"><button type="button" data-action="pdf-theme" data-arg="light" aria-pressed="${th === "light"}">${paper("light")}<span>${esc(T("Light", "Hell"))}</span></button><button type="button" data-action="pdf-theme" data-arg="dark" aria-pressed="${th === "dark"}">${paper("dark")}<span>${esc(T("Dark", "Dunkel"))}</span></button></div>
-      <div class="st-pdfbtns rv d3"><button class="btn${long ? "" : " primary"}" data-action="rep-pdf" data-arg="short">${esc(T("Short report", "Kurzbericht"))}</button><button class="btn${long ? " primary" : ""}" data-action="rep-pdf" data-arg="long">${esc(T("Detailed report", "Ausführlicher Bericht"))}</button></div>
-      <p class="st-p small rv">${esc(T("On the iPhone you can then save it to Files, send it by mail or AirDrop, or print it.", "Auf dem iPhone kannst du es danach in „Dateien“ sichern, per Mail oder AirDrop schicken oder drucken."))}</p>`));
-    return `${backBar()}<div class="story${long ? " long" : ""}">${bar}${S.join("")}${more}</div>`;
-  }
-
-  /* ---------- 1 · hero ---------- */
-  function scHero(X, kindTxt, title, cmpPills) {
-    const { R, a, p, f } = X, F = a.food, HK = hideK();
-    const span = `${dayMonth.format(isoDate(p.from))} – ${dateFmt.format(isoDate(p.to))}`;
-    const run = R.running ? ` · ${esc(T("interim report up to today, compared up to the same day", "Zwischenstand bis heute, verglichen bis zum gleichen Tag"))}` : "";
-    let fig, sub;
-    if (f === "food") {
-      fig = `<span class="label">${esc(HK ? T("Ø protein a day", "Ø Eiweiß pro Tag") : T("Ø calories a day", "Ø Kalorien pro Tag"))}</span><b class="st-big">${HK ? (F.days ? `${stNum(F.p, "g")}<small> g</small>` : "–") : F.full ? `${stNum(F.kcal, "kcal")}<small> kcal</small>` : "–"}</b>`;
-      sub = F.days ? `${HK ? "" : `<span class="nw">Ø <b>${n0(F.p)} g</b> ${esc(T("protein", "Eiweiß"))}</span><span class="dotsep">·</span>`}<span class="nw">${esc(T(`${F.days} of ${R.rlen} days logged`, `${F.days} von ${R.rlen} Tagen erfasst`))}</span>` : esc(T("No food logged", "Kein Essen eingetragen"));
-    } else {
-      fig = `<span class="label">${esc(a.n || f === "train" ? T("Training time", "Trainingszeit") : HK ? T("Ø protein a day", "Ø Eiweiß pro Tag") : T("Ø calories a day", "Ø Kalorien pro Tag"))}</span><b class="st-big">${a.n || f === "train" ? (a.n ? stNum(a.dur, "h") : "–") : F.full ? (HK ? `${stNum(F.p, "g")}<small> g</small>` : stNum(F.kcal, "kcal")) : "–"}</b>`;
-      sub = a.n ? `<span class="nw"><b>${esc(pl(a.n, "session"))}</b></span><span class="dotsep">·</span><span class="nw">${esc(T(`${a.dayN} training days`, `${a.dayN} Trainingstage`))}</span>${a.prs.length ? `<span class="dotsep">·</span><span class="nw"><b class="hl">${esc(pl(a.prs.length, "record"))}</b></span>` : ""}` : esc(T("No training logged", "Kein Training eingetragen"));
-      if (f === "all" && a.n && F.days) sub += `</p><p class="st-sub rv d3"><span class="nw">${HK ? `Ø <b>${n0(F.p)} g</b> ${esc(T("protein", "Eiweiß"))}` : F.full ? `Ø <b>${n0(F.kcal)} kcal</b>` : esc(T(`food on ${pl(F.days, "day")}`, `Essen an ${F.days} Tagen`))}</span>${HK ? "" : `<span class="dotsep">·</span><span class="nw">Ø <b>${n0(F.p)} g</b> ${esc(T("protein", "Eiweiß"))}</span>`}${a.body.n ? `<span class="dotsep">·</span><span class="nw">Ø <b>${esc(kg1(a.body.avg))}</b></span>` : ""}`;
-    }
-    return stScene("sc-hero", f === "food" ? stBgFood() : stBgHero(R), `
-      <span class="st-kick rv">${esc(kindTxt)}${R.running ? ` · ${esc(T("so far", "Zwischenstand"))}` : ""}</span>
-      <h1 class="st-title rv d1">${esc(title)}</h1>
-      <div class="st-figure rv d2">${fig}</div>
-      <p class="st-sub rv d3">${sub}</p>
-      <p class="st-note rv d3">${esc(span)}${run}</p>
-      ${repFocusSeg("st-focus rv d3")}
-      ${cmpPills}
-      <span class="st-scroll rv d3" aria-hidden="true">${esc(T("Scroll", "Scrollen"))}<i></i></span>`);
-  }
   /* ---------- 2 · load ---------- */
   function scLoad(X) {
     const { R, long } = X, V = R.V, Vd = VERDICT[V.level], Lo = V.Lo;
@@ -3678,42 +3585,6 @@
       ${facts}
       <div class="st-cards">${sig.slice(0, long ? 9 : 4).map((s, i) => stCard(s, s.tone === "warn" ? "warn" : s.tone === "good" ? "good" : "", i)).join("")}</div>
       <p class="st-p small rv">${esc(T("Load = minutes × effort (your RPE, RIR or a typical value). Ratio of the last 7 days to your 4-week average: 0.8–1.3 is the usual range. It describes, it doesn't predict injuries – a guide from your data, no medical advice. Listen to your body, too.", "Belastung = Minuten × Anstrengung (deine RPE, RIR oder ein typischer Wert). Verhältnis der letzten 7 Tage zu deinem 4-Wochen-Schnitt: 0,8–1,3 ist der übliche Bereich. Das beschreibt, es sagt keine Verletzungen voraus – eine Orientierung aus deinen Daten, keine medizinische Beratung. Hör auch auf deinen Körper."))}${Lo.young ? " " + esc(T("Fewer than 3 weeks of training so far – the ratio isn't meaningful yet.", "Erst weniger als 3 Wochen Training – das Verhältnis ist noch nicht aussagekräftig.")) : ""}</p>`);
-  }
-  /* ---------- 3 · comparison: the period before (or last year) and the average of the last periods ---------- */
-  const stCmpRow = (label, cur, other, fmt, i, o) => {
-    o = o || {}; const q = other ? (cur - other) / other : null, mx = Math.max(1e-9, cur, other), good = q == null || Math.abs(q) < 0.03 || o.neutral ? "" : (o.lower ? q < 0 : q > 0) ? "pos" : "dn-n";
-    return `<div class="st-cmp rv" style="--d:${i * 90}ms"><span class="label">${esc(label)}</span><b class="st-delta ${good}">${q == null ? esc(cur ? T("new", "neu") : "–") : esc(pctTxt(q))}</b>
-      <div class="st-pair"><span style="--w:${(cur / mx).toFixed(3)}"></span><span class="prev" style="--w:${(other / mx).toFixed(3)}"></span></div><small>${esc(fmt(cur))} ${esc(T("against", "gegenüber"))} ${esc(fmt(other))}</small></div>`;
-  };
-  /* Ø of the last up to 6 finished periods before this one (not for free ranges) */
-  function repAvgPrev(p, pick) {
-    if (p.type === "c") return null;
-    const vals = []; for (let k = 1, q = periodShift(p, -1); k <= 6; k++, q = periodShift(q, -1)) { if (q.to < (firstDataDate() || q.to)) break; const v = pick(repStats(q.from, q.to)); if (v != null && v > 0) vals.push(v); }
-    return vals.length >= 2 ? { v: vals.reduce((x, y) => x + y, 0) / vals.length, n: vals.length } : null;
-  }
-  const periodsName = (p) => ({ w: T("weeks", "Wochen"), m: T("months", "Monate"), q: T("quarters", "Quartale"), h: T("half-years", "Halbjahre"), y: T("years", "Jahre") })[p.type] || "";
-  function scCmp(X) {
-    const { R, a, b, long, f } = X;
-    const list = [[T("Training time", "Trainingszeit"), a.dur, b.dur, repDur], [T("Sessions", "Einheiten"), a.n, b.n, n0], [T("Gym volume", "Gym-Volumen"), a.vol, b.vol, tons], [T("Hard sets", "Harte Sätze"), a.sets, b.sets, n0], [T("Running", "Laufen"), a.run.km, b.run.km, (x) => `${nf1.format(x)} km`]];
-    if (f === "all") { if (!hideK()) list.push([T("Ø calories (complete days)", "Ø Kalorien (vollständige Tage)"), a.food.kcal, b.food.kcal, (x) => `${n0(x)} kcal`, { neutral: true }]); list.push([T("Ø protein", "Ø Eiweiß"), a.food.p, b.food.p, (x) => `${n0(x)} g`]); }
-    const cmps = list.filter((c) => c[1] > 0 || c[2] > 0).slice(0, long ? 7 : 5).map((c, i) => stCmpRow(c[0], c[1], c[2], c[3], i, c[4]));
-    if (a.n) { const av = repAvgPrev(R.p, (s) => s.dur); if (av && !R.running) cmps.push(stCmpRow(T(`Training time vs. Ø of the last ${av.n} ${periodsName(R.p)}`, `Trainingszeit ggü. Ø der letzten ${av.n} ${periodsName(R.p)}`), a.dur, av.v, repDur, cmps.length)); }
-    if (!cmps.length) return "";
-    return stScene("sc-cmp", stBgGrid(), `<span class="st-kick rv">${esc(T("vs.", "ggü."))} ${esc(periodName(R.c))}</span><h2 class="st-h rv d1">${esc(T("In comparison.", "Im Vergleich."))}</h2><div class="st-cmps">${cmps.join("")}</div>`);
-  }
-  /* ---------- rhythm ---------- */
-  function scRhythm(X) {
-    const { R, p } = X; if (!R.rh.active) return "";
-    const rh = R.rh, month = (daysBetween(p.from, p.to) + 1) <= 42, wdl = WD_LONG(), todTxt = rh.todTop >= 0 ? capF(TOD_NAME()[rh.todTop]) : "–";
-    return stScene("sc-rhythm", stBgGrid(), `<span class="st-kick rv">${esc(T("Rhythm", "Rhythmus"))}</span><h2 class="st-h rv d1">${esc(T("When you trained.", "Wann du trainiert hast."))}</h2>
-      <div class="st-figure rv d2"><span class="label">${esc(T("Ø training days a week", "Ø Trainingstage pro Woche"))}</span><b class="st-big">${stNum(rh.perWeek, "n1")}</b></div>
-      <div class="st-facts rv d2"><div><span class="label">${esc(T("Active days", "Aktive Tage"))}</span><b>${rh.active}<small> / ${rh.len}</small></b></div><div><span class="label">${esc(T("Longest streak", "Längste Serie"))}</span><b>${esc(pl(rh.streak, "day"))}</b></div><div><span class="label">${esc(T("Longest break", "Längste Pause"))}</span><b>${esc(rh.gap ? pl(rh.gap, "day") : "–")}</b></div><div><span class="label">${esc(T("Usually", "Meistens"))}</span><b>${esc(todTxt)}</b></div></div>
-      <h3 class="st-h3 rv">${esc(T("Your calendar", "Dein Kalender"))}</h3>
-      <div class="st-chart rv" data-tiphost>${stCalSVG(rh, R)}</div>${calLegend(month)}
-      ${p.type === "w" ? "" : `<h3 class="st-h3 rv">${esc(T("By weekday", "Nach Wochentag"))}</h3>
-      <div class="st-chart rv" data-tiphost>${stBarsSVG(rh.wd, null, WD_SHORT(), { h: 150, hl: rh.top >= 0 ? [rh.top] : [], tip: (i) => [wdl[i], pl(rh.wd[i], "session"), rh.wdDur[i] ? durTxt(rh.wdDur[i]) : ""], aria: T("Sessions per weekday", "Einheiten pro Wochentag") })}</div>`}
-      ${rh.top >= 0 && p.type !== "w" ? `<p class="st-p rv">${esc(T(`Your strongest day: ${wdl[rh.top]} – ${pl(rh.wd[rh.top], "session")}.`, `Dein stärkster Tag: ${wdl[rh.top]} – ${pl(rh.wd[rh.top], "session")}.`))} ${rh.gap >= 7 ? esc(T(`The longest break was ${rh.gap} days – after a week off, start a little lighter.`, `Die längste Pause waren ${rh.gap} Tage – nach einer Woche Pause lieber etwas leichter einsteigen.`)) : rh.perWeek >= 3 ? esc(T("A steady rhythm – that's what makes progress.", "Ein stabiler Rhythmus – genau das bringt Fortschritt.")) : ""}</p>` : ""}
-      <p class="st-p small rv">${esc(T("Tap a day or a bar for the details.", "Tipp auf einen Tag oder Balken für die Details."))}</p>`);
   }
   /* ---------- progress ---------- */
   function scProgress(X) {
@@ -3734,73 +3605,6 @@
       <div class="legend rv"><span><i style="border-color:var(--main-light)"></i>${esc(T("adjusted for order", "bereinigt um die Reihenfolge"))}</span><span><i class="dash" style="border-color:var(--accent)"></i>${esc(T("trend", "Trend"))}</span><span><i class="dotkey" style="background:var(--faint)"></i>${esc(T("as logged", "tatsächlich"))}</span></div>
       <p class="st-p small rv">${esc(T("Your most frequent exercises. Each point is the best value of one workout (e1RM, for bodyweight exercises reps), adjusted for what you did before it – so a later spot in the workout doesn't look like a step back.", "Deine häufigsten Übungen. Jeder Punkt ist der Bestwert eines Trainings (e1RM, bei Körpergewichtsübungen Wiederholungen), bereinigt um das, was du davor gemacht hast – so sieht ein späterer Platz im Training nicht wie ein Rückschritt aus."))}</p>`);
   }
-  /* ---------- sports & muscles ---------- */
-  function scSports(X) {
-    const { R, a, b, cs, f } = X;
-    const sports = Object.keys(SPORTS).map((k) => ({ k, name: sportName(k), color: SPORTS[k].color, a: (a.sp[k] || {}).dur || 0, b: (b.sp[k] || {}).dur || 0 })).filter((x) => x.a).sort((x, y) => y.a - x.a);
-    const wks = Math.max(1, (daysBetween(R.p.from, R.end) + 1) / 7);
-    const groups = GROUPS.map((g) => ({ g, name: groupName(g), color: GROUP_COLORS[g], a: a.grp[g] || 0 })).filter((x) => x.a).sort((x, y) => y.a - x.a);
-    const gmx = Math.max(22, ...groups.map((x) => x.a / wks)), smx = Math.max(1, ...sports.map((x) => x.a));
-    if (!sports.length) return "";
-    return stScene("sc-cats", stBgAurora(sports.map((x) => x.color).concat(groups.map((x) => x.color))), `<span class="st-kick rv">${esc(T("Sports & muscles", "Sportarten & Muskeln"))}</span><h2 class="st-h rv d1">${esc(T("How you trained.", "Wie du trainiert hast."))}</h2>
-      <div class="st-cats">${sports.map((x, i) => `<div class="st-cat rv" style="--d:${i * 70}ms"><div class="st-cat-top"><span><i style="background:${x.color}"></i>${esc(x.name)}</span><b>${esc(repDur(x.a))}</b></div><div class="st-cat-bar"><span style="--w:${(x.a / smx).toFixed(3)};background:${x.color}"></span></div><small>${esc(pl((a.sp[x.k] || {}).n || 0, "session"))}${x.b ? ` · <span class="${Math.abs((x.a - x.b) / x.b) < 0.03 ? "" : x.a > x.b ? "pos" : "dn-n"}">${esc(pctTxt((x.a - x.b) / x.b))}</span> ${esc(T("vs.", "ggü."))} ${esc(cs)}` : ""}</small></div>`).join("")}</div>
-      ${f === "train" ? "" : hxReportHTML(R)}
-      ${groups.length ? `<h3 class="st-h3 rv">${esc(T("Hard sets per week", "Harte Sätze pro Woche"))}</h3><div class="st-cats st-groups">${groups.map((x, i) => { const pw = x.a / wks; return `<div class="st-cat rv" style="--d:${i * 60}ms"><div class="st-cat-top"><span><i style="background:${x.color}"></i>${esc(x.name)}</span><b>${esc(nf1.format(pw))}</b></div><div class="st-cat-bar zone" style="--z0:${(10 / gmx * 100).toFixed(1)}%;--z1:${(20 / gmx * 100).toFixed(1)}%"><span style="--w:${(pw / gmx).toFixed(3)};background:${x.color}"></span></div></div>`; }).join("")}</div><p class="st-p small rv">${esc(T("The light band marks 10–20 hard sets a week – the range most studies find enough for muscle growth.", "Das helle Band markiert 10–20 harte Sätze pro Woche – der Bereich, den die meisten Studien für Muskelaufbau ausreichend finden."))}</p>` : ""}${balHTML(R)}`);
-  }
-  /* ---------- 2.2 · training: the week goal, week by week ---------- */
-  function scWeekGoal(X) {
-    const { R } = X, W = R.wg; if (!W || !W.weeks.length || !W.weeks.some((w) => w.goal)) return "";
-    const few = W.weeks.length <= 14, run = W.weeks.find((w) => w.run);
-    const rows = few ? W.weeks.map((w, i) => { const sc = Math.max(w.goal, w.n, 1), st = w.paused ? "pause" : w.ok ? "ok" : w.run ? "run" : "miss";
-      return `<div class="st-bud rv" style="--d:${i * 60}ms"><div class="st-cat-top"><span>${esc(T(`Week ${mkWeek(w.ws).k}`, `KW ${mkWeek(w.ws).k}`))} <small>${esc(dayMonth.format(isoDate(w.ws)))}–${esc(dayMonth.format(isoDate(w.we)))}</small></span><b class="${w.ok ? "pos" : ""}">${w.n} <small>/ ${w.goal}</small>${w.ok ? " ✓" : ""}</b></div>
-        <div class="st-bud-bar ${st === "ok" ? "ok" : st === "miss" ? "miss" : "run"}"><span style="--w:${(Math.min(w.n, sc) / sc).toFixed(3)}"></span><i style="left:${(w.goal / sc * 100).toFixed(1)}%"></i></div>
-        <small>${esc(w.paused ? T("marked as a break", "als Pause markiert") : w.run ? T(`running – ${Math.max(0, w.goal - w.n)} more to go`, `läuft – noch ${Math.max(0, w.goal - w.n)}`) : w.ok ? T("goal reached", "Ziel erreicht") : T(`${w.goal - w.n} short`, `${w.goal - w.n} zu wenig`))}</small></div>`; }).join("")
-      : `<div class="wgstrip rv d2" aria-hidden="true">${W.weeks.map((w) => `<i class="${w.paused ? "pause" : w.ok ? "ok" : w.run ? "run" : ""}"${tipAttr([T(`Week ${mkWeek(w.ws).k}`, `KW ${mkWeek(w.ws).k}`), `${w.n} / ${w.goal}`])}></i>`).join("")}</div>`;
-    const q = W.of ? W.ok / W.of : 0;
-    return stScene("sc-wgoal", stBgGrid(), `<span class="st-kick rv">${esc(T("Week goal", "Wochenziel"))}</span><h2 class="st-h rv d1">${esc(W.of ? T(`Reached in ${W.ok} of ${pl(W.of, "week")}.`, `In ${W.ok} von ${W.of} ${W.of === 1 ? "Woche" : "Wochen"} erreicht.`) : T("This week is still running.", "Diese Woche läuft noch."))}</h2>
-      ${W.of > 1 ? `<p class="st-p rv d2">${esc(q >= 0.8 ? T("Very consistent – that's how progress happens.", "Sehr beständig – so entsteht Fortschritt.") : q >= 0.5 ? T("More often than not. Plan your sessions for the week in advance – the week plan under Training helps.", "Öfter als nicht. Plan deine Einheiten für die Woche vorher – der Wochenplan unter Training hilft.") : T("Often missed. Maybe the goal is a little high for now – one session less is fine.", "Oft verpasst. Vielleicht ist das Ziel gerade etwas hoch – eine Einheit weniger ist in Ordnung."))}</p>` : ""}
-      <div class="st-buds">${rows}</div>${run && W.of ? "" : ""}
-      <p class="st-p small rv">${esc(T("Training days per week – every sport counts, at most once a day. Weeks marked as a break don't count.", "Trainingstage pro Woche – jede Sportart zählt, höchstens einmal pro Tag. Als Pause markierte Wochen zählen nicht."))}</p>`);
-  }
-  /* ---------- 2.2 · training: every sport with its own numbers ---------- */
-  function scSportDetail(X) {
-    const { R, a, b, cs } = X, cards = [];
-    const fact = (l, v, sub) => `<div><span class="label">${esc(l)}</span><b>${v}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>`;
-    const dv = (x, y, lower) => (y > 0 && x > 0 ? (() => { const q = (x - y) / y; return `${pctTxt(q)} ${T("vs.", "ggü.")} ${cs}`; })() : "");
-    const block = (k, title, facts, extra) => `<div class="st-sport rv"><div class="st-cat-top"><span><i style="background:${SPORTS[k] ? SPORTS[k].color : "var(--faint)"}"></i>${esc(title)}</span><b>${esc(pl((a.sp[k] || {}).n || 0, "session"))}</b></div><div class="st-facts">${facts.join("")}</div>${extra || ""}</div>`;
-    const gymN = ((a.sp.gym || {}).n || 0);
-    if (gymN) cards.push(block("gym", "Gym", [fact(T("Volume", "Volumen"), esc(tons(a.vol)), dv(a.vol, b.vol)), fact(T("Hard sets", "Harte Sätze"), n0(a.sets), dv(a.sets, b.sets)), fact(T("Reps", "Wiederholungen"), n0(a.reps)), fact(T("Records", "Rekorde"), String(a.prs.length))]));
-    if ((a.sp.cali || {}).n) cards.push(block("cali", "Calisthenics", [fact(T("Time", "Zeit"), esc(repDur(a.sp.cali.dur))), fact(T("Hold time", "Haltezeit"), a.hold ? esc(secTxt(a.hold)) : "–"), fact(T("New levels", "Neue Stufen"), String(a.lvUp.length)), fact(T("New exercises", "Neue Übungen"), String(a.newEx.length))],
-      a.lvUp.length ? `<small class="st-sub2">${esc(a.lvUp.slice(0, 3).map((u) => `${exName(exOf(u.id))}: ${lvName(exOf(u.id), u.to)}`).join(" · "))}</small>` : ""));
-    if (a.run.n) { const pc = paceOf(a), pb = paceOf(b), wk = Math.max(1, (daysBetween(R.p.from, R.end) + 1) / 7);
-      cards.push(block("run", sportName("run"), [fact(T("Distance", "Strecke"), `${nf1.format(a.run.km)} km`, dv(a.run.km, b.run.km)), fact(T("Ø pace", "Ø Pace"), pc ? esc(paceTxt(pc)) : "–", pc && pb ? `${pc < pb ? "−" : "+"}${clock(Math.abs(pc - pb))} ${T("vs.", "ggü.")} ${cs}` : ""), fact(T("Longest", "Längster"), a.run.longest ? `${nf1.format(a.run.longest.dist)} km` : "–", a.run.longest ? dayTxt(a.run.longest.date) : ""), fact(T("Fastest (3 km+)", "Schnellster (ab 3 km)"), a.run.fastest ? esc(paceTxt(a.run.fastest.dur / a.run.fastest.dist)) : "–", a.run.fastest ? `${nf1.format(a.run.fastest.dist)} km · ${dayTxt(a.run.fastest.date)}` : "")],
-        R.p.type !== "w" ? `<small class="st-sub2">${esc(T(`Ø ${nf1.format(a.run.km / wk)} km a week`, `Ø ${nf1.format(a.run.km / wk)} km pro Woche`))}</small>` : "")); }
-    if (a.hyrox.n) cards.push(block("hyrox", "Hyrox", [fact(T("Time", "Zeit"), esc(repDur(a.hyrox.dur))), fact(T("Best simulation / race", "Beste Simulation / Rennen"), a.hyrox.best ? esc(clock(a.hyrox.best.dur)) : "–", a.hyrox.best ? dayTxt(a.hyrox.best.date) : "")], hxReportHTML(R)));
-    if (a.fb.n) cards.push(block("fb", sportName("fb"), [fact(T("Matches", "Spiele"), String(a.fb.games)), fact(T("Goals", "Tore"), String(a.fb.goals)), fact(T("Assists", "Vorlagen"), String(a.fb.assists)), fact(T("Time", "Zeit"), esc(repDur(a.fb.dur)))]));
-    if (a.other.n) cards.push(block("other", sportName("other"), [fact(T("Time", "Zeit"), esc(repDur(a.other.dur))), fact(T("Sessions", "Einheiten"), String(a.other.n))]));
-    if (!cards.length || (cards.length === 1 && gymN && !a.run.n)) return "";
-    return stScene("sc-sport", stBgGrid(), `<span class="st-kick rv">${esc(T("Per sport", "Pro Sportart"))}</span><h2 class="st-h rv d1">${esc(T("Every sport in detail.", "Jede Sportart im Detail."))}</h2><div class="st-sports">${cards.join("")}</div>`);
-  }
-  /* ---------- 2.2 · training: what you do most ---------- */
-  function scTrainRepeat(X) {
-    const { R, long, cs } = X, A = R.rep, Bp = R.repB; if (!A || !A.ex.length) return "";
-    const prevN = new Map(Bp.ex.map((q) => [q.id, q.n])), list = A.ex.slice(0, long ? 15 : 6), mx = Math.max(1, ...list.map((q) => q.n));
-    const more = A.ex.filter((q) => q.n >= 3 && q.n >= (prevN.get(q.id) || 0) * 1.5 + 1).slice(0, long ? 4 : 2);
-    const plans = A.tpl.filter((t) => t.n >= 2).slice(0, long ? 6 : 3);
-    return stScene("sc-rep", stBgGrid(), `<span class="st-kick rv">${esc(T("Added up", "Zusammengefasst"))}</span><h2 class="st-h rv d1">${esc(T("What you do most.", "Was du am meisten machst."))}</h2>
-      <p class="st-p rv d2">${esc(topTxt(A.ex.filter((q) => q.n === list[0].n).map((q) => exName(exOf(q.id))), list[0].n, "workout"))}</p>
-      ${more.length ? `<div class="st-cards">${more.map((q, i) => stCard({ h: T(`${exName(exOf(q.id))}: more often`, `${exName(exOf(q.id))}: öfter als sonst`), d: T(`${q.n}× in this period, ${prevN.get(q.id) || 0}× in ${cs}.`, `${q.n}× in diesem Zeitraum, ${prevN.get(q.id) || 0}× ${cs}.`) }, "", i)).join("")}</div>` : ""}
-      <div class="st-cats">${list.map((q, i) => { const x = exOf(q.id), pn = prevN.get(q.id) || 0; return `<div class="st-cat rv" style="--d:${i * 60}ms"><div class="st-cat-top"><span><i style="background:${GROUP_COLORS[x.group]}"></i>${esc(exName(x))}</span><b>${q.n}×</b></div><div class="st-cat-bar"><span style="--w:${(q.n / mx).toFixed(3)};background:${GROUP_COLORS[x.group]}"></span></div><small>${esc(pl(q.sets, "set"))}${q.vol ? ` · ${esc(tons(q.vol))}` : ""} · ${esc(cs)} ${pn}×${q.n !== pn ? ` <span class="${q.n > pn ? "pos" : ""}">(${q.n > pn ? "+" : "−"}${Math.abs(q.n - pn)}×)</span>` : ""}</small></div>`; }).join("")}</div>
-      ${plans.length ? `<h3 class="st-h3 rv">${esc(T("Your plans", "Deine Pläne"))}</h3><div class="st-srcs">${plans.map((t, i) => `<div class="st-src rv" style="--d:${i * 60}ms"><span>${esc(t.name)}<small>${esc(repDur(t.dur))}</small></span><b>${t.n}×</b></div>`).join("")}</div>` : ""}
-      ${!long && A.ex.length > list.length ? `<p class="st-p small rv">${esc(T(`+ ${A.ex.length - list.length} more in the detailed report.`, `+ ${A.ex.length - list.length} weitere im ausführlichen Bericht.`))}</p>` : ""}`);
-  }
-  /* “X was in 5 workouts” – or, if several share the top spot, “X and Y were in 5 workouts each” */
-  function topTxt(names, n, noun) {
-    const w = pl(n, noun);
-    if (names.length === 1) return noun === "workout" ? T(`${names[0]} was in ${w} – more than any other exercise.`, `${names[0]} war in ${w} dabei – öfter als jede andere Übung.`) : T(`${names[0]} was in ${w} – more than anything else.`, `${names[0]} war in ${w} dabei – öfter als alles andere.`);
-    const who = names.length === 2 ? T(`${names[0]} and ${names[1]}`, `${names[0]} und ${names[1]}`) : T(`${names[0]}, ${names[1]} and ${names.length - 2} more`, `${names[0]}, ${names[1]} und ${names.length - 2} weitere`);
-    return T(`${who} were in ${w} each.`, `${who} waren in je ${w} dabei.`);
-  }
   /* ---------- 2.2 · total: training and food together ---------- */
   function scTogether(X) {
     const { R, a } = X, FX = R.fx; if (!FX || FX.train.n < 3 || FX.rest.n < 3 || !a.n) return "";
@@ -3814,29 +3618,6 @@
       ${a.body.ch != null ? `<p class="st-p rv d2">${esc(T(`Body weight ${a.body.ch > 0 ? "+" : a.body.ch < 0 ? "−" : "±"}${nf1.format(Math.abs(a.body.ch))} kg with ${pl(a.n, "session")} in this period.`, `Körpergewicht ${a.body.ch > 0 ? "+" : a.body.ch < 0 ? "−" : "±"}${nf1.format(Math.abs(a.body.ch))} kg bei ${pl(a.n, "session")} in diesem Zeitraum.`))}</p>` : ""}
       <p class="st-p small rv">${esc(T(`From ${t.n} complete days with training and ${r.n} without.`, `Aus ${t.n} vollständigen Tagen mit Training und ${r.n} ohne.`))}</p>`);
   }
-  /* ---------- nutrition (total report): the compact version ---------- */
-  function scFoodAll(X) {
-    const { R, a, p } = X; if (!a.food.days) return "";
-    const HK = hideK(), mf = HK ? [1, 1, 1] : [4, 9, 4], F = a.food, fd = foodDays(R), g = HK ? proteinGoal() || 0 : +db.settings.goals.kcal || 0, kc = F.p * mf[0] + F.f * mf[1] + F.c * mf[2] || 1;
-    const ev = (x) => (HK ? x.p : x.kcal), eu = HK ? "g" : "kcal", tk = fd.map((x) => (fd.length <= 31 ? String(+x.d.slice(8)) : dayMonth.format(isoDate(x.d)).replace(/\.$/, "")));
-    const daily = fd.length <= 62 ? fd : null, wk = R.bk.filter((x) => !x.run);
-    return stScene("sc-food", stBgFood(), `<span class="st-kick rv kc" style="--c:#71EBD0">${esc(T("Nutrition", "Ernährung"))}</span><h2 class="st-h rv d1">${esc(T("What you ate.", "Was du gegessen hast."))}</h2>
-      <div class="st-figure rv d2"><span class="label">${esc(HK ? T("Ø protein per complete day", "Ø Eiweiß pro vollständigem Tag") : T("Ø calories per complete day", "Ø Kalorien pro vollständigem Tag"))}</span><b class="st-big">${F.full ? (HK ? `${stNum(F.p, "g")}<small> g</small>` : `${stNum(F.kcal, "kcal")}<small> kcal</small>`) : "–"}</b><span class="st-note">${esc(F.full ? T(`from ${pl(F.full, "day")} – today and days far below your usual don't count`, `aus ${pl(F.full, "day")} – heute und Tage weit unter dem Üblichen zählen nicht`) : T("no complete day yet", "noch kein vollständiger Tag"))}</span></div>
-      <div class="st-facts rv d2"><div><span class="label">${esc(T("Ø protein", "Ø Eiweiß"))}</span><b>${n0(F.p)} g</b></div><div><span class="label">${esc(T("per kg", "pro kg"))}</span><b>${R.wAvg ? `${nf1.format(F.p / R.wAvg)} g` : "–"}</b></div><div><span class="label">${esc(T("Protein goal", "Eiweißziel"))}</span><b>${F.pHas ? `${F.pGoal}/${F.days}` : "–"}</b></div><div><span class="label">${esc(T("Days logged", "Erfasste Tage"))}</span><b>${F.days}</b></div></div>
-      ${macroBar(F, mf, kc)}
-      ${daily ? `<h3 class="st-h3 rv">${esc(HK ? T("Protein per day", "Eiweiß pro Tag") : T("Calories per day", "Kalorien pro Tag"))}</h3><div class="st-chart rv" data-tiphost>${stBarsSVG(daily.map(ev), null, tk, { goal: g, color: "#71EBD0", labs: daily.map((x) => dayTxt(x.d)), aria: HK ? T("Protein per day", "Eiweiß pro Tag") : T("Calories per day", "Kalorien pro Tag") })}</div>${g ? `<div class="legend rv"><span><i style="border-color:#71EBD0;border-top-width:6px"></i>${HK ? esc(T("g protein", "g Eiweiß")) : "kcal"}</span><span><i style="border-color:var(--ink);border-top-style:dashed"></i>${esc(T("Goal", "Ziel"))} ${nf0.format(g)} ${eu}</span></div>` : ""}`
-        : wk.length > 1 ? `<h3 class="st-h3 rv">${esc(HK ? T("Ø protein per", "Ø Eiweiß pro") : T("Ø calories per", "Ø Kalorien pro"))} ${esc(bucketName(p))}</h3><div class="st-chart rv" data-tiphost>${stBarsSVG(wk.map(ev), null, wk.map((x) => x.tick), { goal: g, color: "#71EBD0", labs: wk.map((x) => x.lab), vfmt: (v) => `${nf0.format(v)} ${eu}` })}</div>` : ""}
-      ${repBoth() ? `<p class="st-p small rv">${esc(HK ? T("More in the food report: meals, what you eat most, where your protein comes from.", "Mehr im Essensbericht: Mahlzeiten, was du am meisten isst, woher dein Eiweiß kommt.") : T("More in the food report: meals, what you eat most, where your calories come from.", "Mehr im Essensbericht: Mahlzeiten, was du am meisten isst, woher die Kalorien kommen."))} <button type="button" class="textlink" data-action="rep-focus" data-arg="food">${esc(T("Open food report", "Essensbericht öffnen"))} ›</button></p>` : ""}`);
-  }
-  const macroBar = (F, mf, kc) => `<div class="st-macros rv d3" aria-label="${esc(T("Macro split", "Makro-Verteilung"))}"><span style="--w:${(F.p * mf[0] / kc).toFixed(3)};background:#71C3EB"></span><span style="--w:${(F.f * mf[1] / kc).toFixed(3)};background:#EBAD71"></span><span style="--w:${(F.c * mf[2] / kc).toFixed(3)};background:#E7EB71"></span></div>
-      <div class="legend rv"><span><i style="border-color:#71C3EB;border-top-width:6px"></i>${esc(T("Protein", "Eiweiß"))} ${nf0.format(F.p * mf[0] / kc * 100)} %</span><span><i style="border-color:#EBAD71;border-top-width:6px"></i>${esc(T("Fat", "Fett"))} ${nf0.format(F.f * mf[1] / kc * 100)} %</span><span><i style="border-color:#E7EB71;border-top-width:6px"></i>${esc(T("Carbs", "KH"))} ${nf0.format(F.c * mf[2] / kc * 100)} %</span></div>`;
-  function scBody(X) {
-    const { a, p, R } = X; if (a.body.n < 2) return "";
-    const ws = db.weights.filter((w) => w.date >= p.from && w.date <= R.end);
-    return stScene("sc-body", stBgGrid(), `<span class="st-kick rv">${esc(T("Body", "Körper"))}</span><b class="st-big rv d1">${stNum(a.body.avg, "kg1")}</b>
-      <p class="st-p rv d2">${esc(a.body.ch == null ? T(`Average of ${a.body.n} weigh-ins.`, `Durchschnitt aus ${a.body.n} Messungen.`) : T(`${a.body.ch > 0 ? "+" : a.body.ch < 0 ? "−" : "±"}${nf1.format(Math.abs(a.body.ch))} kg from the first to the last week · ${a.body.n} weigh-ins.`, `${a.body.ch > 0 ? "+" : a.body.ch < 0 ? "−" : "±"}${nf1.format(Math.abs(a.body.ch))} kg von der ersten bis zur letzten Woche · ${a.body.n} Messungen.`))}</p>
-      <div class="st-chart rv d2" data-tiphost>${stLineSVG(ws.map((w) => w.kg), ws.map((w) => dayMonth.format(isoDate(w.date)).replace(/\.$/, "")), { labs: ws.map((w) => dayTxt(w.date)), vfmt: (v) => `${nf1.format(v)} kg`, aria: T("Body weight", "Körpergewicht") })}</div>`);
-  }
   /* ---------- to watch · went well ---------- */
   function scNotes(X) {
     const { R, long } = X, A = R.A, own = (l) => l.filter((x) => !x.load && !x.bal), nW = long ? 99 : 3, nG = long ? 99 : 3, Wl = own(A.warn), Gl = own(A.good);
@@ -3845,19 +3626,6 @@
     if (Gl.length) s += stScene("sc-good", stBgTint("stg-good", "#51D694"), `<span class="st-kick pos rv">${esc(pl(Gl.length, "point"))}</span><h2 class="st-h rv d1">${esc(T("Went well.", "Gut gelaufen."))}</h2><div class="st-cards">${Gl.slice(0, nG).map((it, i) => stCard(it, "good", i)).join("")}</div>${Gl.length > nG ? `<p class="st-p small rv">${esc(T(`+ ${Gl.length - nG} more in the detailed report.`, `+ ${Gl.length - nG} weitere im ausführlichen Bericht.`))}</p>` : ""}`);
     return s;
   }
-  /* ---------- the trend per day / week / month ---------- */
-  function scTrend(X) {
-    const { R, a, p, cs, long, f } = X, done = R.bk.filter((x) => !x.run);
-    if (done.length < 2 || !a.n) return "";
-    return stScene("sc-trend", stBgBars(done.map((x) => x.dur)), `<span class="st-kick rv">${esc(bucketPer(p))}</span><h2 class="st-h rv d1">${esc(T("The trend.", "Der Verlauf."))}</h2>
-      <h3 class="st-h3 rv">${esc(T("Training time", "Trainingszeit"))}</h3>
-      <div class="st-chart rv d2" data-tiphost>${stBarsSVG(done.map((x) => x.dur / 3600), done.map((x) => x.cdur / 3600), done.map((x) => x.tick), { part: done.map((x) => x.part), yfmt: (v) => `${nf.format(Math.round(v * 10) / 10)} h`, vfmt: (v) => durTxt(v * 3600), labs: done.map((x) => x.lab), cmpLab: cs, aria: T("Training time", "Trainingszeit") })}</div>
-      <div class="legend rv"><span><i style="border-color:var(--main);border-top-width:6px"></i>${esc(periodShort(p))}</span><span><i style="border-color:var(--faint);border-top-width:6px"></i>${esc(cs)}</span></div>
-      ${a.vol ? `<h3 class="st-h3 rv">${esc(T("Gym volume", "Gym-Volumen"))}</h3><div class="st-chart rv" data-tiphost>${stBarsSVG(done.map((x) => x.vol / 1000), null, done.map((x) => x.tick), { color: "#7181EB", yfmt: (v) => `${nf.format(Math.round(v * 10) / 10)} t`, vfmt: (v) => tons(v * 1000), labs: done.map((x) => x.lab), aria: T("Gym volume", "Gym-Volumen") })}</div><p class="st-p small rv">${esc(T("Volume = weight × reps of all work sets (1 t = 1,000 kg).", "Volumen = Gewicht × Wiederholungen aller Arbeitssätze (1 t = 1.000 kg)."))}</p>` : ""}
-      ${a.run.km && f === "train" ? `<h3 class="st-h3 rv">${esc(T("Running", "Laufen"))}</h3><div class="st-chart rv" data-tiphost>${stBarsSVG(done.map((x) => x.km), null, done.map((x) => x.tick), { color: SPORTS.run.color, yfmt: (v) => `${nf0.format(v)} km`, vfmt: (v) => `${nf1.format(v)} km`, labs: done.map((x) => x.lab), aria: T("Running", "Laufen") })}</div>` : ""}
-      ${long && f === "all" && done.some((x) => x.fdays) ? `<h3 class="st-h3 rv">${esc(T("Ø protein a day", "Ø Eiweiß pro Tag"))}</h3><div class="st-chart rv" data-tiphost>${stBarsSVG(done.map((x) => x.p), null, done.map((x) => x.tick), { color: "#71C3EB", goal: proteinGoalOn(R.end), yfmt: (v) => `${nf0.format(v)} g`, labs: done.map((x) => x.lab) })}</div>` : ""}`);
-  }
-
   /* ================= 2.2 · the food report ================= */
   /* the ring: days in your calorie goal – or protein goal, or simply logged */
   function scFoodRing(X) {
@@ -3880,69 +3648,6 @@
       <h2 class="st-h rv d1">${esc(h)}</h2><p class="st-p rv d2">${esc(d)}</p>
       ${F.days > F.full ? `<p class="st-p small rv">${esc(T(`${pl(F.days - F.full, "day")} with gaps or today don't count for the averages – mark a day as complete under Food if it was.`, `${F.days - F.full} ${F.days - F.full === 1 ? "Tag" : "Tage"} mit Lücken oder heute zählen nicht für die Durchschnitte – markier unter Essen einen Tag als vollständig, wenn er es war.`))}</p>` : ""}`);
   }
-  function scFoodCmp(X) {
-    const { R, a, b, p } = X, HK = hideK(), cmps = [];
-    if (!HK) cmps.push([T("Ø calories a day", "Ø Kalorien pro Tag"), a.food.kcal, b.food.kcal, (x) => `${n0(x)} kcal`, { neutral: true }]);
-    cmps.push([T("Ø protein a day", "Ø Eiweiß pro Tag"), a.food.p, b.food.p, (x) => `${n0(x)} g`]);
-    if (R.wAvg) cmps.push([T("Protein per kg", "Eiweiß pro kg"), a.food.p / R.wAvg, b.food.p / (weightAt(R.cEnd) || R.wAvg), (x) => `${nf1.format(x)} g`]);
-    cmps.push([T("Days logged", "Erfasste Tage"), a.food.days, b.food.days, n0]);
-    const rows = cmps.filter((c) => c[1] > 0 || c[2] > 0).map((c, i) => stCmpRow(c[0], c[1], c[2], c[3], i, c[4]));
-    const av = repAvgPrev(p, (s) => (HK ? s.food.p : s.food.full ? s.food.kcal : null));
-    if (av && !R.running && (HK ? a.food.p : a.food.kcal)) rows.push(stCmpRow(HK ? T(`Protein vs. Ø of the last ${av.n} ${periodsName(p)}`, `Eiweiß ggü. Ø der letzten ${av.n} ${periodsName(p)}`) : T(`Calories vs. Ø of the last ${av.n} ${periodsName(p)}`, `Kalorien ggü. Ø der letzten ${av.n} ${periodsName(p)}`), HK ? a.food.p : a.food.kcal, av.v, (x) => (HK ? `${n0(x)} g` : `${n0(x)} kcal`), rows.length, { neutral: !HK }));
-    if (!rows.length || !b.food.days) return "";
-    return stScene("sc-cmp", stBgGrid(), `<span class="st-kick rv">${esc(T("vs.", "ggü."))} ${esc(periodName(R.c))}</span><h2 class="st-h rv d1">${esc(T("In comparison.", "Im Vergleich."))}</h2><div class="st-cmps">${rows.join("")}</div>
-      ${HK ? "" : `<p class="st-p small rv">${esc(T("Calories are neither good nor bad by themselves – what counts is your goal.", "Kalorien sind für sich weder gut noch schlecht – entscheidend ist dein Ziel."))}</p>`}`);
-  }
-  function scMacros(X) {
-    const { R, a } = X, F = a.food; if (!F.full && !F.days) return "";
-    const HK = hideK(), mf = HK ? [1, 1, 1] : [4, 9, 4], kc = F.p * mf[0] + F.f * mf[1] + F.c * mf[2] || 1, w = R.wAvg;
-    const pk = w ? F.p / w : null;
-    return stScene("sc-macros", stBgFood(), `<span class="st-kick rv kc" style="--c:#71EBD0">${esc(T("Macros", "Makros"))}</span><h2 class="st-h rv d1">${esc(T("What it was made of.", "Woraus es bestand."))}</h2>
-      <div class="st-facts rv d2"><div><span class="label">${esc(T("Protein", "Eiweiß"))}</span><b>${n0(F.p)} g</b></div><div><span class="label">${esc(T("Fat", "Fett"))}</span><b>${n0(F.f)} g</b></div><div><span class="label">${esc(T("Carbs", "Kohlenhydrate"))}</span><b>${n0(F.c)} g</b></div><div><span class="label">${esc(T("Protein per kg", "Eiweiß pro kg"))}</span><b>${pk ? `${nf1.format(pk)} g` : "–"}</b></div></div>
-      ${macroBar(F, mf, kc)}
-      <p class="st-p rv d2">${esc(pk == null ? T("Log your body weight to see protein per kg.", "Trag dein Körpergewicht ein, dann siehst du Eiweiß pro kg.") : pk >= 1.6 ? T(`${nf1.format(pk)} g protein per kg – enough for building muscle (1.6–2.2 g).`, `${nf1.format(pk)} g Eiweiß pro kg – genug für Muskelaufbau (1,6–2,2 g).`) : pk >= 1.2 ? T(`${nf1.format(pk)} g protein per kg – for building muscle 1.6–2.2 g are recommended. A protein-rich snack a day closes the gap.`, `${nf1.format(pk)} g Eiweiß pro kg – für Muskelaufbau werden 1,6–2,2 g empfohlen. Ein eiweißreicher Snack am Tag schließt die Lücke.`) : T(`${nf1.format(pk)} g protein per kg – quite little if you train. 1.6–2.2 g are recommended for building muscle.`, `${nf1.format(pk)} g Eiweiß pro kg – recht wenig, wenn du trainierst. Für Muskelaufbau werden 1,6–2,2 g empfohlen.`))}</p>
-      <p class="st-p small rv">${esc(HK ? T("Grams a day on average, shares by weight.", "Gramm pro Tag im Schnitt, Anteile nach Gewicht.") : T("Grams a day on average, shares of the calories (protein and carbs 4 kcal per g, fat 9 kcal).", "Gramm pro Tag im Schnitt, Anteile an den Kalorien (Eiweiß und Kohlenhydrate 4 kcal pro g, Fett 9 kcal)."))}</p>`);
-  }
-  /* day by day: a calendar with the calories (protein) of every day; longer periods by weekday */
-  function stFoodCalSVG(R) {
-    const p = R.p, FX = R.fx, HK = hideK(), today = todayISO(), first = weekStart(p.from), total = daysBetween(p.from, p.to) + 1, g = HK ? 0 : FX.goal;
-    const vals = []; for (let i = 0; i < total; i++) { const d = addDays(p.from, i), x = FX.day.get(d); vals.push(x ? (HK ? x.p : x.kcal) : 0); }
-    const nz = vals.filter((v, i) => v > 0 && FX.fullSet.has(addDays(p.from, i))), lo = nz.length ? Math.min(...nz) : 0, hi = Math.max(1, ...vals), W = 340, gap = 4, cw = (W - 6 * gap) / 7, ch = 40, head = 16, rows = Math.ceil((daysBetween(first, p.to) + 1) / 7), H = head + rows * (ch + gap);
-    let s = ""; WD_SHORT().forEach((w, c) => { s += `<text x="${rf(c * (cw + gap) + cw / 2)}" y="10" text-anchor="middle">${esc(w)}</text>`; });
-    for (let i = 0; i < total; i++) {
-      const d = addDays(p.from, i), idx = daysBetween(first, d), c = idx % 7, r = Math.floor(idx / 7), x = c * (cw + gap), y = head + r * (ch + gap), fut = d > R.end, v = vals[i], dx = FX.day.get(d), full = FX.fullSet.has(d);
-      const lv = !v || fut ? 0 : hi - lo < 1 ? 0.7 : 0.22 + 0.78 * clamp((v - lo) / (hi - lo), 0, 1), inG = g && full && v >= g * 0.9 && v <= g * 1.1;
-      const dk = lv >= 0.62 ? " dk" : "";
-      s += `<g class="cell${d === today ? " today" : ""}" style="--k:${Math.round((i / total) * 600)}ms"><rect x="${rf(x)}" y="${rf(y)}" width="${rf(cw)}" height="${ch}" rx="8" class="fbg${fut ? " fut" : ""}${v && !full ? " part" : ""}"/>`;
-      if (lv) s += `<rect x="${rf(x)}" y="${rf(y)}" width="${rf(cw)}" height="${ch}" rx="8" class="fcal" style="fill-opacity:${(v && !full ? lv * 0.55 : lv).toFixed(2)}"/>`;
-      s += `<text class="dn${v && full ? dk : ""}" x="${rf(x + 6)}" y="${rf(y + 13)}">${+d.slice(8)}</text>`;
-      if (v && !fut) s += `<text class="fv${full ? dk : ""}" x="${rf(x + cw - 5)}" y="${rf(y + ch - 7)}" text-anchor="end">${esc(HK ? n0(v) : v >= 1000 ? nf1.format(v / 1000) + "k" : n0(v))}</text>`;
-      if (inG) s += `<circle cx="${rf(x + cw - 8)}" cy="${rf(y + 9)}" r="2.8" class="fok"/>`;
-      if (!fut) { const names = dx ? [...dx.names].sort((m, n) => n[1] - m[1]).slice(0, 3).map((q) => q[0]) : [];
-        s += `<rect class="hit" x="${rf(x)}" y="${rf(y)}" width="${rf(cw)}" height="${ch}"${tipAttr([dayTxt(d), v ? (HK ? `${n0(v)} g ${T("protein", "Eiweiß")}` : `${n0(v)} kcal`) : T("nothing logged", "nichts erfasst"), dx && v ? (HK ? `${T("F", "F")} ${n0(dx.f)} g · ${T("C", "KH")} ${n0(dx.c)} g` : `${T("Protein", "Eiweiß")} ${n0(dx.p)} g · ${T("F", "F")} ${n0(dx.f)} g · ${T("C", "KH")} ${n0(dx.c)} g`) : "", names.join(", "), v && !full ? T("not counted (incomplete)", "zählt nicht (unvollständig)") : ""])}/>`; }
-      s += "</g>";
-    }
-    return `<svg class="rsvg rcal fcalsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(T("Food calendar", "Essenskalender"))}">${s}</svg>`;
-  }
-  function scFoodDays(X) {
-    const { R, a, p } = X, FX = R.fx, HK = hideK(); if (!a.food.days) return "";
-    const total = daysBetween(p.from, p.to) + 1, wdl = WD_LONG();
-    if (total <= 42) {
-      const L = [...FX.day].filter(([d]) => FX.fullSet.has(d)).sort((x, y) => (HK ? y[1].p - x[1].p : y[1].kcal - x[1].kcal)), top = L[0], low = L[L.length - 1];
-      return stScene("sc-cal", "", `<span class="st-kick rv">${esc(T("Day by day", "Tag für Tag"))}</span><h2 class="st-h rv d1">${esc(p.type === "w" ? T("Your week.", "Deine Woche.") : T("Your month in days.", "Dein Monat in Tagen."))}</h2>
-        <div class="st-chart rv d2" data-tiphost>${stFoodCalSVG(R)}</div>
-        <div class="legend rv"><span class="calkey">${esc(T("less", "weniger"))}${[0.2, 0.45, 0.7, 1].map((l) => `<i class="fcalkey" style="--lv:${l}"></i>`).join("")}${esc(T("more", "mehr"))}</span>${!HK && FX.goal ? `<span><i class="dotkey" style="background:var(--pos)"></i>${esc(T("in your goal", "im Ziel"))}</span>` : ""}</div>
-        ${top && L.length > 2 ? `<p class="st-p rv d2">${esc(HK ? T(`Most protein: ${dayTxt(top[0])} with ${n0(top[1].p)} g · least: ${dayTxt(low[0])} with ${n0(low[1].p)} g.`, `Am meisten Eiweiß: ${dayTxt(top[0])} mit ${n0(top[1].p)} g · am wenigsten: ${dayTxt(low[0])} mit ${n0(low[1].p)} g.`) : T(`Most: ${dayTxt(top[0])} with ${n0(top[1].kcal)} kcal · least: ${dayTxt(low[0])} with ${n0(low[1].kcal)} kcal.`, `Am meisten: ${dayTxt(top[0])} mit ${n0(top[1].kcal)} kcal · am wenigsten: ${dayTxt(low[0])} mit ${n0(low[1].kcal)} kcal.`))}</p>` : ""}
-        <p class="st-p small rv">${esc(HK ? T("Grams of protein per day. Faded days are incomplete. Tap a day to see what you ate.", "Gramm Eiweiß pro Tag. Blasse Tage sind unvollständig. Tipp auf einen Tag, um zu sehen, was du gegessen hast.") : T("Calories per day (k = thousand). Faded days are incomplete. Tap a day to see what you ate.", "Kalorien pro Tag (k = Tausend). Blasse Tage sind unvollständig. Tipp auf einen Tag, um zu sehen, was du gegessen hast."))}</p>`);
-    }
-    const wd = FX.wd, ev = (x) => (HK ? x.p : x.kcal), vals = wd.map(ev), has = wd.filter((x) => x.n).length;
-    if (has < 4) return "";
-    const top = vals.indexOf(Math.max(...vals)), we = (ev(wd[5]) * wd[5].n + ev(wd[6]) * wd[6].n) / Math.max(1, wd[5].n + wd[6].n), wk = wd.slice(0, 5).reduce((s, x) => s + ev(x) * x.n, 0) / Math.max(1, wd.slice(0, 5).reduce((s, x) => s + x.n, 0)), q = wk ? (we - wk) / wk : 0;
-    return stScene("sc-wday", "", `<span class="st-kick rv">${esc(T("By weekday", "Nach Wochentag"))}</span><h2 class="st-h rv d1">${esc(HK ? T(`Most protein on ${wdl[top]}s.`, `${wdl[top]}s am meisten Eiweiß.`) : T(`${wdl[top]}s you eat most.`, `${wdl[top]}s isst du am meisten.`))}</h2>
-      <div class="st-chart rv d2" data-tiphost>${stBarsSVG(vals, null, WD_SHORT(), { h: 160, color: "#71EBD0", hl: [top], goal: HK ? 0 : FX.goal, tip: (i) => [wdl[i], HK ? `Ø ${n0(vals[i])} g` : `Ø ${n0(vals[i])} kcal`, T(`from ${pl(wd[i].n, "day")}`, `aus ${wd[i].n} Tagen`)], aria: T("By weekday", "Nach Wochentag") })}</div>
-      ${wk && Math.abs(q) >= 0.08 && wd[5].n + wd[6].n >= 2 ? `<p class="st-p rv d2">${esc(HK ? T(`At the weekend Ø ${pctTxt(q)} protein compared with Monday to Friday.`, `Am Wochenende Ø ${pctTxt(q)} Eiweiß im Vergleich zu Montag bis Freitag.`) : T(`At the weekend you eat Ø ${n0(Math.abs(we - wk))} kcal ${q > 0 ? "more" : "less"} than Monday to Friday (${pctTxt(q)}).`, `Am Wochenende isst du Ø ${n0(Math.abs(we - wk))} kcal ${q > 0 ? "mehr" : "weniger"} als Montag bis Freitag (${pctTxt(q)}).`))}</p>` : ""}
-      <p class="st-p small rv">${esc(T("Average per weekday from complete days.", "Durchschnitt je Wochentag aus vollständigen Tagen."))}</p>`);
-  }
   function scMeals(X) {
     const { R } = X, FX = R.fx, HK = hideK(), ev = (x) => (HK ? x.p : x.kcal), tot = MEAL_TYPES.reduce((s, [k]) => s + (FX.meals[k] ? ev(FX.meals[k]) : 0), 0);
     if (!tot) return "";
@@ -3952,49 +3657,6 @@
       <div class="st-cats">${L.map((x, i) => `<div class="st-cat rv" style="--d:${i * 70}ms"><div class="st-cat-top"><span><i style="background:${MEAL_COLORS[x.k]}"></i>${esc(mealTypeName(x.k))}</span><b>${nf0.format((ev(x) / tot) * 100)} %</b></div><div class="st-cat-bar"><span style="--w:${(ev(x) / mx).toFixed(3)};background:${MEAL_COLORS[x.k]}"></span></div><small>${esc(T(`on ${pl(x.days.size, "day")}`, `an ${x.days.size} ${x.days.size === 1 ? "Tag" : "Tagen"}`))} · Ø ${HK ? `${n0(x.p / Math.max(1, x.days.size))} g ${esc(T("protein", "Eiweiß"))}` : `${n0(x.kcal / Math.max(1, x.days.size))} kcal`} · ${esc(T("protein", "Eiweiß"))} ${n0(x.p / Math.max(1, x.days.size))} g</small></div>`).join("")}</div>
       <p class="st-p small rv">${esc(HK ? T("Share of the protein per meal type, Ø per day on which you had it.", "Anteil am Eiweiß je Mahlzeit, Ø pro Tag, an dem du sie hattest.") : T("Share of the calories per meal type, Ø per day on which you had it.", "Anteil an den Kalorien je Mahlzeit, Ø pro Tag, an dem du sie hattest."))}</p>`);
   }
-  function scSources(X) {
-    const { R, long, cs } = X, FX = R.fx, FB = R.fxB, HK = hideK(), ev = (x) => (HK ? x.p : x.kcal), tot = HK ? FX.P : FX.K;
-    if (!tot || FX.cats.length < 2) return "";
-    const prevShare = new Map(), pt = FB ? (HK ? FB.P : FB.K) : 0; if (FB && pt) for (const c of FB.cats) prevShare.set(c.k, ev(c) / pt);
-    const rows = FX.cats.filter((c) => ev(c) > 0).slice(0, long ? 14 : 6), mx = ev(rows[0]);
-    return stScene("sc-src", stBgAurora(rows.map((c) => FOOD_CAT_COL[c.k] || "#71EBD0")), `<span class="st-kick rv">${esc(T("Categories", "Kategorien"))}</span><h2 class="st-h rv d1">${esc(HK ? T("Where your protein comes from.", "Woher dein Eiweiß kommt.") : T("Where your calories come from.", "Woher die Kalorien kommen."))}</h2>
-      <div class="st-cats">${rows.map((c, i) => { const sh = ev(c) / tot, ps = prevShare.get(c.k), dq = ps != null ? sh - ps : null; return `<div class="st-cat rv" style="--d:${i * 70}ms"><div class="st-cat-top"><span><i style="background:${FOOD_CAT_COL[c.k] || "#71EBD0"}"></i>${esc(foodCatName(c.k))}</span><b>${nf0.format(sh * 100)} %</b></div><div class="st-cat-bar"><span style="--w:${(ev(c) / mx).toFixed(3)};background:${FOOD_CAT_COL[c.k] || "#71EBD0"}"></span></div><small>${HK ? `${n0(c.p)} g ${esc(T("protein", "Eiweiß"))}` : `${n0(c.kcal)} kcal · ${esc(T("protein", "Eiweiß"))} ${n0(c.p)} g`}${dq != null && Math.abs(dq) >= 0.02 ? ` · ${dq > 0 ? "+" : "−"}${nf0.format(Math.abs(dq) * 100)} ${esc(T("points vs.", "Punkte ggü."))} ${esc(cs)}` : ""}</small></div>`; }).join("")}</div>
-      ${!long && FX.cats.length > rows.length ? `<p class="st-p small rv">${esc(T("All categories in the detailed report.", "Alle Kategorien im ausführlichen Bericht."))}</p>` : ""}`);
-  }
-  function scFoodRepeat(X) {
-    const { R, long, cs } = X, FX = R.fx, FB = R.fxB, HK = hideK(); if (!FX.foods.length) return "";
-    const prevN = new Map((FB ? FB.foods : []).map((g) => [g.key, g.n])), list = FX.foods.slice(0, long ? 15 : 6), mx = Math.max(1, ...list.map((g) => g.n));
-    const more = FX.foods.filter((g) => g.n >= 3 && g.n >= (prevN.get(g.key) || 0) * 1.5 + 1 && (prevN.get(g.key) || 0) > 0).slice(0, long ? 4 : 2);
-    const topK = FX.foods.slice().sort((x, y) => (HK ? y.p - x.p : y.kcal - x.kcal))[0];
-    return stScene("sc-rep", stBgGrid(), `<span class="st-kick rv">${esc(T("Added up", "Zusammengefasst"))}</span><h2 class="st-h rv d1">${esc(T("What you eat most.", "Was du am meisten isst."))}</h2>
-      <p class="st-p rv d2">${esc(topTxt(FX.foods.filter((g) => g.n === list[0].n).map((g) => g.name), list[0].n, "meal"))}${topK && topK.key !== list[0].key ? " " + esc(HK ? T(`Most protein came from ${topK.name} (${n0(topK.p)} g).`, `Das meiste Eiweiß kam von ${topK.name} (${n0(topK.p)} g).`) : T(`The most calories came from ${topK.name} (${n0(topK.kcal)} kcal).`, `Die meisten Kalorien kamen von ${topK.name} (${n0(topK.kcal)} kcal).`)) : ""}</p>
-      ${more.length ? `<div class="st-cards">${more.map((g, i) => stCard({ h: T(`${g.name}: more often`, `${g.name}: öfter als sonst`), d: T(`${g.n}× in this period, ${prevN.get(g.key)}× in ${cs}.`, `${g.n}× in diesem Zeitraum, ${prevN.get(g.key)}× ${cs}.`) }, "", i)).join("")}</div>` : ""}
-      <div class="st-cats">${list.map((g, i) => { const pn = prevN.get(g.key) || 0; return `<div class="st-cat rv" style="--d:${i * 60}ms"><div class="st-cat-top"><span><i style="background:${FOOD_CAT_COL[g.cat] || "#71EBD0"}"></i>${esc(g.name)}</span><b>${g.n}×</b></div><div class="st-cat-bar"><span style="--w:${(g.n / mx).toFixed(3)};background:${FOOD_CAT_COL[g.cat] || "#71EBD0"}"></span></div><small>${HK ? `${n0(g.p)} g ${esc(T("protein", "Eiweiß"))}` : `${n0(g.kcal)} kcal · ${esc(T("protein", "Eiweiß"))} ${n0(g.p)} g`} · ${esc(foodCatName(g.cat))}${FB ? ` · ${esc(cs)} ${pn}×` : ""}</small></div>`; }).join("")}</div>
-      ${!long && FX.foods.length > list.length ? `<p class="st-p small rv">${esc(T(`+ ${FX.foods.length - list.length} more in the detailed report.`, `+ ${FX.foods.length - list.length} weitere im ausführlichen Bericht.`))}</p>` : ""}`);
-  }
-  /* body weight with the energy balance: what your weight says about your need */
-  function scFoodBody(X) {
-    const { R, a, p } = X; if (a.body.n < 2) return "";
-    const ws = db.weights.filter((w) => w.date >= p.from && w.date <= R.end), sl = weightSlope(ws), HK = hideK(), F = a.food;
-    const need = !HK && sl != null && F.full >= 7 ? Math.round((F.kcal - (sl * 7700) / 7) / 50) * 50 : null, last = ws.length ? ws[ws.length - 1].kg : a.body.avg;
-    return stScene("sc-body", stBgGrid(), `<span class="st-kick rv">${esc(T("Body & energy", "Körper & Energie"))}</span><b class="st-big rv d1">${stNum(a.body.avg, "kg1")}</b>
-      <p class="st-p rv d2">${esc(a.body.ch == null ? T(`Average of ${a.body.n} weigh-ins.`, `Durchschnitt aus ${a.body.n} Messungen.`) : T(`${a.body.ch > 0 ? "+" : a.body.ch < 0 ? "−" : "±"}${nf1.format(Math.abs(a.body.ch))} kg from the first to the last week · ${a.body.n} weigh-ins.`, `${a.body.ch > 0 ? "+" : a.body.ch < 0 ? "−" : "±"}${nf1.format(Math.abs(a.body.ch))} kg von der ersten bis zur letzten Woche · ${a.body.n} Messungen.`))}${sl != null && Math.abs(sl) >= 0.05 ? " " + esc(T(`Trend ${sl > 0 ? "+" : "−"}${nf1.format(Math.abs(sl))} kg a week – at this pace about ${nf1.format(last + sl * 4)} kg in 4 weeks.`, `Trend ${sl > 0 ? "+" : "−"}${nf1.format(Math.abs(sl))} kg pro Woche – bei diesem Tempo in 4 Wochen etwa ${nf1.format(last + sl * 4)} kg.`)) : ""}</p>
-      <div class="st-chart rv d2" data-tiphost>${stLineSVG(ws.map((w) => w.kg), ws.map((w) => dayMonth.format(isoDate(w.date)).replace(/\.$/, "")), { labs: ws.map((w) => dayTxt(w.date)), vfmt: (v) => `${nf1.format(v)} kg`, aria: T("Body weight", "Körpergewicht") })}</div>
-      ${need ? `<div class="st-facts rv d2"><div><span class="label">${esc(T("Ø eaten", "Ø gegessen"))}</span><b>${n0(F.kcal)} kcal</b></div><div><span class="label">${esc(T("Need, roughly", "Bedarf, grob"))}</span><b>${n0(need)} kcal</b></div></div>
-        <p class="st-p rv">${esc(Math.abs(F.kcal - need) < 120 ? T("You ate about what you need – your weight stays.", "Du hast etwa so viel gegessen, wie du brauchst – dein Gewicht bleibt.") : F.kcal > need ? T(`About ${n0(F.kcal - need)} kcal a day above your need.`, `Etwa ${n0(F.kcal - need)} kcal pro Tag über deinem Bedarf.`) : T(`About ${n0(need - F.kcal)} kcal a day below your need.`, `Etwa ${n0(need - F.kcal)} kcal pro Tag unter deinem Bedarf.`))}</p>` : ""}
-      <p class="st-p small rv">${esc(need ? T("The need comes from what you ate and how your weight changed (7,700 kcal per kg) – a rough guide, no forecast and no medical advice.", "Der Bedarf ergibt sich aus dem, was du gegessen hast, und wie sich dein Gewicht verändert hat (7.700 kcal pro kg) – eine grobe Orientierung, keine Prognose und keine medizinische Beratung.") : T("A trend from your weigh-ins – a guide, no forecast.", "Ein Trend aus deinen Messungen – eine Orientierung, keine Prognose."))}</p>`);
-  }
-  function scFoodTrend(X) {
-    const { R, p } = X, HK = hideK(), done = R.bk.filter((x) => !x.run && x.fdays); if (done.length < 2 || bucketUnit(p) === "d") return "";
-    const ev = (x) => (HK ? x.p : x.kcal), g = HK ? proteinGoalOn(R.end) : FXgoal(R);
-    return stScene("sc-trend", stBgBars(done.map(ev)), `<span class="st-kick rv">${esc(bucketPer(p))}</span><h2 class="st-h rv d1">${esc(T("The trend.", "Der Verlauf."))}</h2>
-      ${HK ? "" : `<h3 class="st-h3 rv">${esc(T("Ø calories a day", "Ø Kalorien pro Tag"))}</h3><div class="st-chart rv d2" data-tiphost>${stBarsSVG(done.map((x) => x.kcal), null, done.map((x) => x.tick), { color: "#71EBD0", goal: g, labs: done.map((x) => x.lab), vfmt: (v) => `${nf0.format(v)} kcal`, aria: T("Calories", "Kalorien") })}</div>`}
-      <h3 class="st-h3 rv">${esc(T("Ø protein a day", "Ø Eiweiß pro Tag"))}</h3><div class="st-chart rv" data-tiphost>${stBarsSVG(done.map((x) => x.p), null, done.map((x) => x.tick), { color: "#71C3EB", goal: proteinGoalOn(R.end), yfmt: (v) => `${nf0.format(v)} g`, labs: done.map((x) => x.lab), aria: T("Protein", "Eiweiß") })}</div>
-      ${done.some((x) => x.w) ? `<h3 class="st-h3 rv">${esc(T("Ø body weight", "Ø Körpergewicht"))}</h3><div class="st-chart rv" data-tiphost>${stLineSVG(done.map((x) => x.w), done.map((x) => x.tick), { labs: done.map((x) => x.lab), vfmt: (v) => `${nf1.format(v)} kg`, aria: T("Body weight", "Körpergewicht") })}</div>` : ""}
-      <p class="st-p small rv">${esc(T("Averages over the logged days of each part.", "Durchschnitte über die erfassten Tage jedes Abschnitts."))}</p>`);
-  }
-  const FXgoal = (R) => (R.fx ? R.fx.goal : 0);
-
   /* ================= 2.2 · notes by topic: food (f), body (b) or training (t) ================= */
   function repFoodAlerts(R) {
     const a = R.cur, FX = R.fx, FB = R.fxB, W = [], G = [], I = [], HK = hideK(), cs = periodShort(R.c);
@@ -4051,3 +3713,462 @@
     if (fd.length) out.push(`<section class="sec repsec"><h2 class="sectitle">${esc(T("Food per day", "Essen pro Tag"))}</h2>${tbl([T("Day", "Tag")].concat(HK ? [] : ["kcal"], [T("P", "E"), T("F", "F"), T("C", "KH")]), fd.slice().reverse().slice(0, 120).map((x) => [esc(dayTxt(x.d)) + (FX.fullSet.has(x.d) ? "" : ` <small class="hint">${esc(T("incomplete", "unvollständig"))}</small>`)].concat(HK ? [] : [`<b>${nf0.format(x.kcal)}</b>`], [`<span class="${x.pg && x.p >= x.pg ? "pos" : ""}">${nf0.format(x.p)}</span>`, nf0.format(x.f), nf0.format(x.c)])))}</section>`);
     return out.join("");
   }
+
+
+  /* ================= 2.3 · Reports exactly like in PFM =================
+     Same menu (what about · period · the last finished report large · the running one · the earlier ones) and the same report:
+     hero, ring, comparison with the period before, last year and the average, categories, split, day by day, what repeats,
+     to watch / went well, budgets, the trend over the last periods, a curve with projection, details, PDF, previous / next.
+     The look (system font, sentence case, calm depth) comes from PFM 1.17 – only inside the reports, the rest of PFT stays as it is. */
+  const prevOf = (p) => periodShift(p, -1);
+  /* the same period a year before (null for years and own periods) */
+  const lyOf = (p) => (p.type === "y" || p.type === "c" ? null : p.type === "w" ? mkWeek(addDays(p.from, -364)) : periodShift(p, -12 / REP_N[p.type]));
+  /* stats of a comparison period – while a period is running, only up to the same day */
+  function cmpStats(p, q) {
+    const run = isRunning(p), to = run ? minIso(addDays(q.from, daysBetween(p.from, todayISO())), q.to) : q.to;
+    return repStats(q.from, to);
+  }
+  const periodsName = (p) => ({ w: T("weeks", "Wochen"), m: T("months", "Monate"), q: T("quarters", "Quartale"), h: T("half-years", "Halbjahre"), y: T("years", "Jahre") })[p.type] || "";
+  const prevCol = (p) => ({ w: T("Prev. week", "Vorwoche"), m: T("Prev. month", "Vormonat"), q: T("Prev. quarter", "Vorquartal"), h: T("Prev. half-year", "Vorhalbjahr"), y: T("Prev. year", "Vorjahr"), c: T("Before", "Davor") })[p.type];
+  /* Ø of the last up to 6 finished periods before this one (not for own periods) */
+  function avgPrev(p, pick) {
+    if (p.type === "c") return null;
+    const first = firstDataDate(), vals = [];
+    for (let k = 1, q = prevOf(p); k <= 6; k++, q = prevOf(q)) { if (!first || q.to < first) break; const v = pick(repStats(q.from, q.to)); if (v != null && v > 0) vals.push(v); }
+    return vals.length >= 2 ? { v: vals.reduce((x, y) => x + y, 0) / vals.length, n: vals.length } : null;
+  }
+  /* 2.3 · fast "has this period entries for the topic?" – sorted dates and a binary search instead of full stats for every period */
+  let dateIdx = null;
+  function hasIn(from, to, f) {
+    if (!dateIdx || dateIdx.ver !== ver) { const D = derived(); dateIdx = { ver, s: D.asc.map((x) => x.date), m: db.meals.filter((m) => m.items && m.items.length).map((m) => m.date).sort(), w: db.weights.map((x) => x.date).sort() }; }
+    const any = (L) => { let lo = 0, hi = L.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (L[mid] < from) lo = mid + 1; else hi = mid; } return lo < L.length && L[lo] <= to; };
+    return f === "train" ? any(dateIdx.s) : f === "food" ? any(dateIdx.m) : any(dateIdx.s) || any(dateIdx.m) || any(dateIdx.w);
+  }
+  const stSize = (s) => (s.length > 13 ? " xl3" : s.length > 10 ? " xl2" : "");
+  /* the main number of a report: training time – or calories (protein when calories are hidden) */
+  function mainMetric(f) {
+    if (f === "food") return hideK() ? { pick: (s) => s.food.p, fmt: (v) => `${n0(v)} g`, num: "g", up: true, name: T("Ø protein a day", "Ø Eiweiß pro Tag"), kick: T("Protein", "Eiweiß") }
+      : { pick: (s) => (s.food.full ? s.food.kcal : 0), fmt: (v) => `${n0(v)} kcal`, num: "kcal", up: null, name: T("Ø calories a day", "Ø Kalorien pro Tag"), kick: T("Calories", "Kalorien") };
+    return { pick: (s) => s.dur, fmt: (v) => repDur(v), num: "h", up: true, name: T("Training time", "Trainingszeit"), kick: T("Training time", "Trainingszeit") };
+  }
+  const deltaCls = (q, up) => (q == null || Math.abs(q) < 0.03 || up == null ? "" : (up ? q > 0 : q < 0) ? "pos" : "");
+
+  /* ================= the menu ================= */
+  function viewReports(v, emb) {
+    if (state.repType === "c") { state.repType = "m"; state.repCustomOpen = true; }
+    const type = REP_TYPES.some((x) => x[0] === state.repType) ? state.repType : "m", f = repFocus(), t = todayISO();
+    const head = `${emb ? "" : `${backBar()}<h1 class="vtitle">${esc(T("Reports", "Berichte"))}</h1>`}<div class="repview pfm">${repFocusSeg("repfocus")}
+      <div class="seg five repkinds" role="group" aria-label="${esc(T("Period", "Zeitraum"))}">${REP_TYPES.map(([k]) => `<button type="button" data-action="rep-type" data-arg="${k}" aria-pressed="${k === type}">${esc(repTypeName(k))}</button>`).join("")}</div>`;
+    if (!firstDataDate()) return `${head}<div class="empty"><strong>${esc(T("No reports yet", "Noch keine Berichte"))}</strong><span>${esc(T("As soon as you log workouts, runs or meals, PFT writes a report for every week, month, quarter, half-year and year.", "Sobald du Trainings, Läufe oder Mahlzeiten einträgst, schreibt PFT für jede Woche, jeden Monat, jedes Quartal, Halbjahr und Jahr einen Bericht."))}</span></div></div>`;
+    const list = periodList(type), cur = list.find((p) => isRunning(p)), done = list.filter((p) => !isRunning(p) && hasIn(p.from, p.to, f));
+    let feat = "";
+    if (done.length) {
+      const p = done[0], s = repStatsP(p), isNew = isNewRep(p);
+      feat = `<button class="card repfeat" data-action="rep-open" data-arg="${esc(p.id)}">
+        <span class="split"><span class="label">${esc(repKindName(type))}${f !== "all" ? ` · ${esc(focusName(f))}` : ""}${isNew ? ` <span class="repnew">${esc(T("New", "Neu"))}</span>` : ""}</span><span class="more">${esc(T("Open ›", "Öffnen ›"))}</span></span>
+        <span class="repfeat-t">${esc(periodLong(p))}</span>
+        <span class="repcells">${repCells(s, f).map(([l, val, c]) => `<span><span class="label">${esc(l)}</span><b class="${c}">${esc(val)}</b></span>`).join("")}</span></button>`;
+    }
+    const row = (p, run) => {
+      const s = repStatsP(p), info = repRowInfo(s, f);
+      return `<button class="row" data-action="rep-open" data-arg="${esc(p.id)}"><span class="badge repbadge" aria-hidden="true">${run ? "…" : esc(periodTick(p))}</span><span class="main"><span class="t1">${esc(periodLong(p))}</span><span class="t2">${esc(run ? T("Running – interim report up to today", "Läuft noch – Zwischenstand bis heute") : info.t2)}</span></span><span class="val">${esc(info.v)}</span><span class="chev" aria-hidden="true">›</span></button>`;
+    };
+    const rest = done.slice(1), shown = state.repMore ? rest : rest.slice(0, 11);
+    return `${head}
+      ${feat || `<p class="hint">${esc(T("The first report is ready as soon as the first period is over.", "Der erste Bericht ist fertig, sobald der erste Zeitraum vorbei ist."))}</p>`}
+      <section class="sec">${cur && cur.from <= t ? row(cur, true) : ""}${shown.map((p) => row(p)).join("")}
+        ${rest.length > shown.length ? `<div class="btnrow" style="margin-top:12px"><button class="btn" data-action="rep-more">${esc(T(`Show all ${rest.length + 1}`, `Alle ${rest.length + 1} zeigen`))}</button></div>` : ""}
+        <button class="row" data-action="rep-custom-open" aria-expanded="${!!state.repCustomOpen}"><span class="badge repbadge" aria-hidden="true">↔</span><span class="main"><span class="t1">${esc(T("Your own period", "Eigener Zeitraum"))}</span><span class="t2">${esc(T("A training block, your holidays, the last 6 weeks …", "Ein Trainingsblock, dein Urlaub, die letzten 6 Wochen …"))}</span></span><span class="val"></span><span class="chev" aria-hidden="true">${state.repCustomOpen ? "⌄" : "›"}</span></button>
+        ${state.repCustomOpen ? repCustomHTML() : ""}</section>
+      <p class="hint">${esc(T("A report is finished as soon as its period is over – new ones are marked “New”. Every report comes short or detailed and can be saved as a PDF.", "Ein Bericht ist fertig, sobald sein Zeitraum vorbei ist – neue sind mit „Neu“ markiert. Jeden Bericht gibt es kurz oder ausführlich, auch als PDF."))}</p></div>`;
+  }
+
+  /* ================= the report ================= */
+  const navLab = (q) => (q.type === "w" ? `<b>${esc(periodName(q))}</b><small>${esc(`${dayMonth.format(isoDate(q.from))} – ${dayMonth.format(isoDate(q.to))}`)}</small>` : `<b>${esc(periodName(q))}</b>`);
+  function viewReport(v) {
+    const p = periodFromId(v.p);
+    if (!p) return `${backBar()}<p class="hint">${esc(T("Report not found.", "Bericht nicht gefunden."))}</p>`;
+    const f = repFocus(), R = buildReport2(p, "prev", f), a = R.cur, b = R.cmp, long = repLong(), th = pdfTheme();
+    if (!R.running && isNewRep(p)) markRep("repSeen", [p]);
+    const pv = prevOf(p), nx = periodShift(p, 1), first = firstDataDate();
+    const canPrev = !!first && first <= pv.to, canNext = nx.from <= todayISO();
+    const main = p.type === "w" ? periodShort(p) : periodName(p);
+    const bar = `<div class="st-bar"><span class="st-bar-t"><span class="lg">${esc(main)}</span><span class="sm">${esc(periodShort(p))}</span></span>
+      <div class="miniseg" role="group" aria-label="${esc(T("Report length", "Umfang"))}"><button type="button" data-action="rep-long" data-arg="0" aria-pressed="${!long}">${esc(T("Short", "Kurz"))}</button><button type="button" data-action="rep-long" data-arg="1" aria-pressed="${long}">${esc(T("Detailed", "Ausführlich"))}</button></div>
+      <button type="button" class="st-pdfpill" data-action="st-pdf">PDF</button><i class="st-prog" aria-hidden="true"></i></div>`;
+    const more = `<div class="st-more">
+      <button class="st-nav" data-action="rep-go" data-arg="${esc(pv.id)}"${canPrev ? "" : " disabled"}><span class="label">‹ ${esc(T("Previous", "Vorheriger"))}</span>${navLab(pv)}</button>
+      <button class="st-nav" data-action="rep-go" data-arg="${esc(nx.id)}"${canNext ? "" : " disabled"}><span class="label">${esc(T("Next", "Nächster"))} ›</span>${navLab(nx)}</button></div>`;
+    const ly = lyOf(p), X = { R, a, b, p, f, long, cs: periodShort(R.c), M: mainMetric(f), pv, ly, lyS: ly && first && first <= ly.to ? cmpStats(p, ly) : null, hasPrev: !!first && first <= pv.to };
+    const S = [sHero(X, main)];
+    if (!repHasFocus(a, f)) {
+      S.push(`<div class="st-empty"><strong>${esc(f === "food" ? T("No food logged in this period", "In diesem Zeitraum ist kein Essen eingetragen") : f === "train" ? T("No training in this period", "In diesem Zeitraum ist kein Training eingetragen") : T("Nothing in this period", "In diesem Zeitraum ist nichts eingetragen"))}</strong><span>${esc(f === "food" ? T("Log meals – the report fills itself.", "Trag Mahlzeiten ein – der Bericht füllt sich von selbst.") : T("Log workouts, runs or meals – the report fills itself.", "Trag Trainings, Läufe oder Mahlzeiten ein – der Bericht füllt sich von selbst."))}</span></div>`);
+      return `${backBar()}<div class="repview pfm story">${bar}${S.join("")}${more}</div>`;
+    }
+    const order = f === "food" ? [sRing, sCmp, sFoodCats, sMacros, sDays, scMeals, sRepeat, sNotes, sKcalWeeks, sTrend, sWeight]
+      : f === "train" ? [sRing, sCmp, scLoad, sSports, sDays, scProgress, scCurves, sMuscles, sSportDetail, sRepeat, sNotes, sWeekGoal, sTrend, sWeight]
+        : [sRing, sCmp, scLoad, sSports, sDays, scTogether, scProgress, sFoodAll, sRepeat, sNotes, sWeekGoal, sTrend, sWeight];
+    for (const fn of order) { const h = fn(X); if (h) S.push(h); }
+    if (long) S.push(`<div class="st-details"><span class="st-kick">${esc(T("For reference", "Zum Nachschlagen"))}</span><h2 class="st-h">${esc(T("All details.", "Alle Details."))}</h2>${repDetailsHTML(R)}</div>`);
+    const paper = (t) => `<span class="st-paper ${t}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>`;
+    S.push(stScene("sc-pdf", `<div class="paperglow"></div>`, `<span class="st-kick rv">${esc(T("Export", "Export"))}</span><h2 class="st-h rv d1">${esc(T("As a PDF.", "Als PDF."))}</h2>
+      <p class="st-p rv d2">${esc(T("For your records, to print or to send – in a light print look or in the dark app design.", "Zum Ablegen, Drucken oder Weiterschicken – im hellen Drucklook oder im dunklen App-Design."))}</p>
+      <div class="st-themes rv d2" role="group" aria-label="Look"><button type="button" data-action="pdf-theme" data-arg="light" aria-pressed="${th === "light"}">${paper("light")}<span>${esc(T("Light", "Hell"))}</span></button><button type="button" data-action="pdf-theme" data-arg="dark" aria-pressed="${th === "dark"}">${paper("dark")}<span>${esc(T("Dark", "Dunkel"))}</span></button></div>
+      <div class="st-pdfbtns rv d3"><button class="btn${long ? "" : " primary"}" data-action="rep-pdf" data-arg="short">${esc(T("Short report", "Kurzbericht"))}</button><button class="btn${long ? " primary" : ""}" data-action="rep-pdf" data-arg="long">${esc(T("Detailed report", "Ausführlicher Bericht"))}</button></div>
+      <p class="st-p small rv">${esc(T("On the iPhone you can then save it to Files, send it by mail or AirDrop, or print it.", "Auf dem iPhone kannst du es danach in „Dateien“ sichern, per Mail oder AirDrop schicken oder drucken."))}</p>`));
+    return `${backBar()}<div class="repview pfm story${long ? " long" : ""}">${bar}${S.join("")}${more}</div>`;
+  }
+
+  /* ---------- 1 · hero ---------- */
+  function sHero(X, main) {
+    const { R, a, p, f, M } = X, F = a.food, HK = hideK(), kind = (p.type === "c" ? T("Report", "Bericht") : repKindName(p.type)) + (f !== "all" ? ` · ${focusName(f)}` : "");
+    const val = M.pick(a), big = M.fmt(val);
+    let sub;
+    if (f === "food") sub = `${HK ? "" : `<span class="nw">${esc(T("Protein", "Eiweiß"))} <b>Ø ${n0(F.p)} g</b></span><span class="dotsep">·</span>`}<span class="nw">${esc(T("Logged", "Erfasst"))} <b>${F.days} / ${R.rlen}</b> ${esc(T("days", "Tage"))}</span>${a.body.n ? `<span class="dotsep">·</span> <span class="nw">${esc(T("Weight", "Gewicht"))} <b>Ø ${esc(kg1(a.body.avg))}</b></span>` : ""}`;
+    else sub = `<span class="nw">${esc(T("Sessions", "Einheiten"))} <b>${a.n}</b></span><span class="dotsep">·</span> <span class="nw">${esc(T("Training days", "Trainingstage"))} <b>${a.dayN}</b></span>${a.prs.length ? `<span class="dotsep">·</span> <span class="nw">${esc(T("Records", "Rekorde"))} <b class="pos">${a.prs.length}</b></span>` : ""}${f === "all" && F.days ? `<span class="dotsep">·</span> <span class="nw">${HK ? `${esc(T("Protein", "Eiweiß"))} <b>Ø ${n0(F.p)} g</b>` : `${esc(T("Food", "Essen"))} <b>Ø ${F.full ? n0(F.kcal) : "–"} kcal</b>`}</span>` : ""}`;
+    const note = R.running ? T(`Interim report up to today – finished on ${dateFmt.format(isoDate(addDays(p.to, 1)))}. Comparisons use the same number of days.`, `Zwischenstand bis heute – fertig ab ${dateFmt.format(isoDate(addDays(p.to, 1)))}. Verglichen wird bis zum gleichen Tag.`)
+      : p.type === "c" || p.type === "w" ? `${dateFmt.format(isoDate(p.from))} – ${dateFmt.format(isoDate(p.to))}` : "";
+    return stScene("sc-hero", f === "food" ? stBgFood() : stBgHero(R), `
+      <span class="st-kick rv">${esc(kind)}${R.running ? ` · ${esc(T("so far", "Zwischenstand"))}` : ""}</span>
+      <h1 class="st-title rv d1">${esc(main)}</h1>
+      <div class="st-figure rv d2"><span class="label">${esc(M.name)}</span><b class="st-big${stSize(big)}">${val ? (M.num === "h" ? stNum(val, "h") : `${stNum(val, "int")}<small> ${M.num}</small>`) : "–"}</b></div>
+      <p class="st-sub rv d3">${sub}</p>
+      ${note ? `<p class="st-note rv d3">${esc(note)}</p>` : ""}
+      <span class="st-scroll rv d3" aria-hidden="true">${esc(T("Scroll", "Scrollen"))}<i></i></span>`);
+  }
+  /* ---------- 2 · the ring: week goal – or days in the calorie goal ---------- */
+  const ringSVG = (q, col) => { const C = 540.35, k = clamp(q, 0, 1); return `<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="86" class="trk"/><circle cx="100" cy="100" r="86" class="prog" transform="rotate(-90 100 100)" style="stroke-dasharray:${C};--c:${C};--off:${rf(C * (1 - k))};stroke:${col}"/></svg>`; };
+  function sRing(X) {
+    const { R, f, p } = X;
+    if (f === "food") return scFoodRing(X);
+    const W = R.wg; if (!W || !W.weeks.length) return "";
+    let q, h, d;
+    if (W.weeks.length === 1) {
+      const w = W.weeks[0]; q = w.goal ? w.n / w.goal : 0;
+      h = w.ok ? T("Week goal reached.", "Wochenziel erreicht.") : w.run ? T(`${pl(w.goal - w.n, "training day")} to go.`, `Noch ${w.goal - w.n} ${w.goal - w.n === 1 ? "Trainingstag" : "Trainingstage"} bis zum Ziel.`) : T(`${w.goal - w.n} short of the goal.`, `${w.goal - w.n} unter dem Ziel.`);
+      d = T(`${w.n} of ${w.goal} training days – every sport counts, at most once a day.`, `${w.n} von ${w.goal} Trainingstagen – jede Sportart zählt, höchstens einmal pro Tag.`);
+    } else {
+      if (!W.of) return "";
+      q = W.ok / W.of;
+      const P = repWeekGoal({ p: X.pv, end: X.pv.to });
+      h = W.ok === W.of ? T("Every week reached.", "Jede Woche erreicht.") : T(`Reached in ${W.ok} of ${W.of} weeks.`, `In ${W.ok} von ${W.of} Wochen erreicht.`);
+      d = T(`Your goal: ${pl(goalAt(W.weeks[W.weeks.length - 1].ws) || 0, "training day")} a week.`, `Dein Ziel: ${goalAt(W.weeks[W.weeks.length - 1].ws) || 0} Trainingstage pro Woche.`) + (P.of ? " " + T(`${prevCol(p)}: ${P.ok} of ${P.of}.`, `${prevCol(p)}: ${P.ok} von ${P.of}.`) : "");
+    }
+    const good = q >= 0.75;
+    return stScene(`sc-result ${good ? "good" : ""}`, stBgRings(good ? "#51D694" : "#4E64F2"), `
+      <div class="st-ring rv">${ringSVG(q, good ? "var(--pos)" : "var(--main)")}<div class="st-ring-in"><b>${stNum(Math.round(q * 100), "int")} %</b><span>${esc(T("week goal", "Wochenziel"))}</span></div></div>
+      <h2 class="st-h rv d1">${esc(h)}</h2><p class="st-p rv d2">${esc(d)}</p>`);
+  }
+  /* ---------- 3 · comparison: the period before, last year, the average ---------- */
+  const cmpRow = (label, cur, other, sub, i, up) => {
+    const q = other ? (cur - other) / other : null, mx = Math.max(1e-9, cur, other);
+    return `<div class="st-cmp rv" style="--d:${i * 90}ms"><span class="label">${esc(label)}</span><b class="st-delta ${deltaCls(q, up)}">${esc(q == null ? T("new", "neu") : pctTxt(q))}</b>
+      <div class="st-pair"><span style="--w:${(cur / mx).toFixed(3)}"></span><span class="prev" style="--w:${(other / mx).toFixed(3)}"></span></div><small>${esc(sub)}</small></div>`;
+  };
+  function sCmp(X) {
+    const { a, b, p, M, ly, lyS, hasPrev } = X, c = M.pick(a), rows = [];
+    if (!c) return "";
+    const ag = (o) => T(`${M.fmt(c)} against ${M.fmt(o)}`, `${M.fmt(c)} gegenüber ${M.fmt(o)}`);
+    if (hasPrev && M.pick(b)) rows.push(cmpRow(`${T("vs", "ggü.")} ${periodName(X.pv)}`, c, M.pick(b), ag(M.pick(b)), rows.length, M.up));
+    if (lyS && M.pick(lyS)) rows.push(cmpRow(`${T("vs", "ggü.")} ${periodName(ly)}`, c, M.pick(lyS), ag(M.pick(lyS)), rows.length, M.up));
+    const av = X.R.running ? null : avgPrev(p, M.pick);
+    if (av) rows.push(cmpRow(T(`vs the average of the last ${av.n} ${periodsName(p)}`, `ggü. Ø der letzten ${av.n} ${periodsName(p)}`), c, av.v, ag(av.v), rows.length, M.up));
+    if (!rows.length) return "";
+    return stScene("sc-cmp", stBgGrid(), `<span class="st-kick rv">${esc(M.kick)}</span><h2 class="st-h rv d1">${esc(T("In comparison.", "Im Vergleich."))}</h2><div class="st-cmps">${rows.join("")}</div>
+      ${X.f === "food" && !hideK() ? `<p class="st-p small rv">${esc(T("Calories are neither good nor bad by themselves – what counts is your goal.", "Kalorien sind für sich weder gut noch schlecht – entscheidend ist dein Ziel."))}</p>` : ""}`);
+  }
+  /* ---------- 4 · categories: sports – or where the calories come from ---------- */
+  function sSports(X) {
+    const { a, b, long, hasPrev, p } = X, tot = a.dur || 1;
+    const rows = Object.keys(SPORTS).map((k) => ({ k, name: sportName(k), color: SPORTS[k].color, cur: (a.sp[k] || {}).dur || 0, prev: (b.sp[k] || {}).dur || 0, n: (a.sp[k] || {}).n || 0 })).filter((x) => x.cur).sort((x, y) => y.cur - x.cur);
+    if (!rows.length) return "";
+    const L = rows.slice(0, long ? 14 : 5), mx = L[0].cur;
+    return stScene("sc-cats", stBgAurora(rows.map((x) => x.color)), `<span class="st-kick rv">${esc(T("Sports", "Sportarten"))}</span><h2 class="st-h rv d1">${esc(T("How you trained.", "Wie du trainiert hast."))}</h2>
+      <div class="st-cats">${L.map((x, i) => { const q = hasPrev && x.prev ? (x.cur - x.prev) / x.prev : null;
+        return `<div class="st-cat rv" style="--d:${i * 70}ms"><div class="st-cat-top"><span><i style="background:${x.color}"></i>${esc(x.name)}</span><b>${esc(repDur(x.cur))}</b></div>
+          <div class="st-cat-bar"><span style="--w:${(x.cur / mx).toFixed(3)};background:${x.color}"></span></div>
+          <small>${Math.round((x.cur / tot) * 100)} % ${esc(T("of training time", "der Trainingszeit"))} · ${esc(pl(x.n, "session"))}${hasPrev ? ` · <span class="${deltaCls(q, true)}">${esc(q == null ? (x.prev ? "" : T("new", "neu")) : pctTxt(q))}</span> ${esc(T(`vs ${prevCol(p).toLowerCase()}`, `ggü. ${prevCol(p)}`))}` : ""}</small></div>`; }).join("")}</div>
+      ${!long && rows.length > 5 ? `<p class="st-p small rv">${esc(T("All sports in the detailed report.", "Alle Sportarten im ausführlichen Bericht."))}</p>` : ""}`);
+  }
+  function sFoodCats(X) {
+    const { R, long, p, hasPrev } = X, FX = R.fx, FB = R.fxB, HK = hideK(), ev = (x) => (HK ? x.p : x.kcal), tot = HK ? FX.P : FX.K;
+    if (!tot || !FX.cats.length) return "";
+    const prevShare = new Map(), pt = FB ? (HK ? FB.P : FB.K) : 0; if (FB && pt) for (const c of FB.cats) prevShare.set(c.k, ev(c) / pt);
+    const all = FX.cats.filter((c) => ev(c) > 0), rows = all.slice(0, long ? 14 : 5), mx = ev(rows[0]);
+    return stScene("sc-cats", stBgAurora(rows.map((c) => FOOD_CAT_COL[c.k] || "#71EBD0")), `<span class="st-kick rv">${esc(T("Categories", "Kategorien"))}</span><h2 class="st-h rv d1">${esc(HK ? T("Where your protein comes from.", "Woher dein Eiweiß kommt.") : T("Where the calories come from.", "Woher die Kalorien kommen."))}</h2>
+      <div class="st-cats">${rows.map((c, i) => { const sh = ev(c) / tot, ps = prevShare.get(c.k), dq = hasPrev && ps != null ? sh - ps : null;
+        return `<div class="st-cat rv" style="--d:${i * 70}ms"><div class="st-cat-top"><span><i style="background:${FOOD_CAT_COL[c.k] || "#71EBD0"}"></i>${esc(foodCatName(c.k))}</span><b>${HK ? `${n0(c.p)} g` : `${n0(c.kcal)} kcal`}</b></div>
+          <div class="st-cat-bar"><span style="--w:${(ev(c) / mx).toFixed(3)};background:${FOOD_CAT_COL[c.k] || "#71EBD0"}"></span></div>
+          <small>${Math.round(sh * 100)} % ${esc(HK ? T("of protein", "des Eiweißes") : T("of calories", "der Kalorien"))}${dq != null ? ` · ${Math.abs(dq) < 0.01 ? "±0" : `${dq > 0 ? "+" : "−"}${nf0.format(Math.abs(dq) * 100)}`} ${esc(T(`points vs ${prevCol(p).toLowerCase()}`, `Punkte ggü. ${prevCol(p)}`))}` : ""}</small></div>`; }).join("")}</div>
+      ${!long && all.length > 5 ? `<p class="st-p small rv">${esc(T("All categories in the detailed report.", "Alle Kategorien im ausführlichen Bericht."))}</p>` : ""}`);
+  }
+  /* ---------- 4c · the split: protein, fat, carbs ---------- */
+  function splitHTML(F) {
+    const HK = hideK(), mf = HK ? [1, 1, 1] : [4, 9, 4], kc = F.p * mf[0] + F.f * mf[1] + F.c * mf[2]; if (!kc) return "";
+    const sh = [F.p * mf[0] / kc, F.f * mf[1] / kc, F.c * mf[2] / kc];
+    return `<div class="st-split three rv d2"><span class="a" style="--w:${sh[0].toFixed(3)}"></span><span class="b" style="--w:${sh[1].toFixed(3)}"></span><span class="c" style="--w:${sh[2].toFixed(3)}"></span></div>
+      <div class="st-splitlab rv d2"><span><i class="a"></i>${esc(T("Protein", "Eiweiß"))} <b>${n0(F.p)} g</b> <small>${Math.round(sh[0] * 100)} %</small></span><span><i class="b"></i>${esc(T("Fat", "Fett"))} <b>${n0(F.f)} g</b> <small>${Math.round(sh[1] * 100)} %</small></span><span><i class="c"></i>${esc(T("Carbs", "KH"))} <b>${n0(F.c)} g</b> <small>${Math.round(sh[2] * 100)} %</small></span></div>`;
+  }
+  const pkTxt = (pk) => (pk >= 1.6 ? T(`${nf1.format(pk)} g protein per kg – enough for building muscle (1.6–2.2 g).`, `${nf1.format(pk)} g Eiweiß pro kg – genug für Muskelaufbau (1,6–2,2 g).`)
+    : pk >= 1.2 ? T(`${nf1.format(pk)} g protein per kg – for building muscle 1.6–2.2 g are recommended. A protein-rich snack a day closes the gap.`, `${nf1.format(pk)} g Eiweiß pro kg – für Muskelaufbau werden 1,6–2,2 g empfohlen. Ein eiweißreicher Snack am Tag schließt die Lücke.`)
+      : T(`${nf1.format(pk)} g protein per kg – quite little if you train. 1.6–2.2 g are recommended for building muscle.`, `${nf1.format(pk)} g Eiweiß pro kg – recht wenig, wenn du trainierst. Für Muskelaufbau werden 1,6–2,2 g empfohlen.`));
+  function sMacros(X) {
+    const { R, a } = X, F = a.food; if (!F.days) return "";
+    const s = splitHTML(F); if (!s) return "";
+    const pk = R.wAvg ? F.p / R.wAvg : null;
+    return stScene("sc-fix", stBgGrid(), `<span class="st-kick rv">${esc(T("Macros", "Makros"))}</span><h2 class="st-h rv d1">${esc(T("What it was made of.", "Woraus es bestand."))}</h2>${s}
+      <p class="st-p rv d2">${esc(pk == null ? T("Log your body weight to see protein per kg.", "Trag dein Körpergewicht ein, dann siehst du Eiweiß pro kg.") : pkTxt(pk))}</p>
+      <p class="st-p small rv">${esc(hideK() ? T("Grams a day on average, shares by weight.", "Gramm pro Tag im Schnitt, Anteile nach Gewicht.") : T("Grams a day on average, shares of the calories (protein and carbs 4 kcal per g, fat 9 kcal).", "Gramm pro Tag im Schnitt, Anteile an den Kalorien (Eiweiß und Kohlenhydrate 4 kcal pro g, Fett 9 kcal)."))}</p>`);
+  }
+  /* the total report: food in short */
+  function sFoodAll(X) {
+    const { a, R } = X, F = a.food, HK = hideK(); if (!F.days) return "";
+    const pk = R.wAvg ? F.p / R.wAvg : null;
+    return stScene("sc-food", stBgFood(), `<span class="st-kick rv">${esc(T("Food", "Ernährung"))}</span><h2 class="st-h rv d1">${esc(T("What you ate.", "Was du gegessen hast."))}</h2>
+      <b class="st-big rv d1">${HK ? `${stNum(F.p, "int")}<small> g</small>` : F.full ? `${stNum(F.kcal, "int")}<small> kcal</small>` : "–"}</b>
+      <p class="st-p rv d2">${esc(HK ? T(`Ø protein a day, on ${pl(F.days, "day")} logged.`, `Ø Eiweiß pro Tag, an ${F.days} erfassten Tagen.`) : T(`Ø per complete day, from ${pl(F.full, "day")}.`, `Ø pro vollständigem Tag, aus ${F.full} ${F.full === 1 ? "Tag" : "Tagen"}.`))}${pk ? " " + esc(pkTxt(pk)) : ""}</p>
+      ${splitHTML(F)}
+      ${repBoth() ? `<p class="st-p small rv"><button type="button" class="textlink" data-action="rep-focus" data-arg="food">${esc(T("Open the food report", "Essensbericht öffnen"))} ›</button></p>` : ""}`);
+  }
+  /* ---------- 4d · day by day (month, week, short own periods) or by weekday ---------- */
+  function dayVals(X) {
+    const { R, p, f } = X, total = daysBetween(p.from, p.to) + 1, upto = daysBetween(p.from, R.end) + 1, D = derived(), FX = R.fx, HK = hideK();
+    const vals = new Array(total).fill(0);
+    if (f === "food") { for (let i = 0; i < upto; i++) { const x = FX.day.get(addDays(p.from, i)); if (x) vals[i] = HK ? x.p : x.kcal; } }
+    else for (const s of D.asc) { if (s.date < p.from) continue; if (s.date > R.end) break; vals[daysBetween(p.from, s.date)] += (s.dur || 0) / 60; }
+    return { vals, total, upto };
+  }
+  function sDays(X) {
+    const { R, p, f, a } = X, FX = R.fx, HK = hideK(), food = f === "food";
+    if (food ? !a.food.days : !a.n) return "";
+    const { vals, total, upto } = dayVals(X), seen = vals.slice(0, upto), mxI = seen.indexOf(Math.max(...seen)), mx = Math.max(1, ...seen);
+    const unit = food ? (HK ? "g" : "kcal") : "min", fmtV = (v) => (food ? (HK ? `${n0(v)} g` : `${n0(v)} kcal`) : durTxt(v * 60));
+    const rh = R.rh;
+    const facts = food ? T(`${pl(a.food.days, "day")} logged`, `${a.food.days} ${a.food.days === 1 ? "Tag" : "Tage"} erfasst`) + (FX.goal && !HK && a.food.full ? T(` · ${FX.inG} in your goal`, ` · ${FX.inG} im Ziel`) : "")
+      : T(`${pl(a.dayN, "training day")} · ${pl(Math.max(0, upto - a.dayN), "rest day")}`, `${a.dayN} ${a.dayN === 1 ? "Trainingstag" : "Trainingstage"} · ${Math.max(0, upto - a.dayN)} ${upto - a.dayN === 1 ? "Ruhetag" : "Ruhetage"}`) + (rh && rh.streak > 1 ? T(` · longest streak ${pl(rh.streak, "day")}`, ` · längste Serie ${rh.streak} Tage`) : "") + (rh && rh.todTop >= 0 ? T(` · mostly ${TOD_NAME()[rh.todTop]}`, ` · meistens ${TOD_NAME()[rh.todTop]}`) : "");
+    const top = mxI >= 0 && seen[mxI] > 0 ? (food ? T(` · most: ${dayTxt(addDays(p.from, mxI))} with ${fmtV(seen[mxI])}`, ` · am meisten: ${dayTxt(addDays(p.from, mxI))} mit ${fmtV(seen[mxI])}`) : T(` · longest: ${dayTxt(addDays(p.from, mxI))} with ${fmtV(seen[mxI])}`, ` · längster Tag: ${dayTxt(addDays(p.from, mxI))} mit ${fmtV(seen[mxI])}`)) : "";
+    if (total <= 42) {
+      const nz = seen.filter((v) => v > 0), lo = nz.length ? Math.min(...nz) : 0;
+      const lvOf = (v) => (v <= 0 ? 0 : food ? (mx - lo < 1 ? 0.7 : 0.22 + 0.78 * clamp((v - lo) / (mx - lo), 0, 1)) : Math.max(0.14, Math.sqrt(v / mx)));
+      const lead = p.type === "w" ? 0 : wdOf(p.from), wd = WD_SHORT();
+      const cells = Array.from({ length: lead }, () => `<i class="cal-x"></i>`).concat(vals.map((v, i) => {
+        const di = addDays(p.from, i), fut = i >= upto, dn = +di.slice(8), ok = food && !HK && FX.goal && FX.fullSet.has(di) && v >= FX.goal * 0.9 && v <= FX.goal * 1.1;
+        const cls = `cal-d${fut ? " fut" : v <= 0 ? " zero" : ""}${i === mxI && v > 0 ? " top" : ""}${ok ? " ok" : ""}${food && v > 0 && !FX.fullSet.has(di) ? " part" : ""}`;
+        const inner = `<small>${dn}</small>${!fut && v > 0 ? `<b>${food ? (HK ? n0(v) : v >= 1000 ? nf1.format(v / 1000) + "k" : n0(v)) : n0(v)}</b>` : ""}`;
+        return fut ? `<span class="${cls}" style="--lv:0">${inner}</span>` : `<button type="button" class="${cls}" style="--lv:${lvOf(v).toFixed(2)}" data-action="rcal-day" data-arg="${di}" aria-label="${esc(dayTxt(di))}: ${esc(v > 0 ? fmtV(v) : food ? T("nothing logged", "nichts erfasst") : T("rest day", "Ruhetag"))}">${inner}</button>`;
+      }));
+      return stScene("sc-cal", "", `<span class="st-kick rv">${esc(T("Day by day", "Tag für Tag"))}</span><h2 class="st-h rv d1">${esc(p.type === "w" ? T("Your week.", "Deine Woche.") : p.type === "m" ? T("Your month in days.", "Dein Monat in Tagen.") : T("Your days.", "Deine Tage."))}</h2>
+        <div class="cal pcal rv d2${p.type === "w" ? " wk" : ""}${food ? " food" : " trn"}" data-focus="${f}"><div class="cal-h">${wd.map((x) => `<span>${esc(x)}</span>`).join("")}</div><div class="cal-g">${cells.join("")}</div><div class="cal-panel" aria-live="polite"></div></div>
+        <p class="st-p rv d2">${esc(facts + top)}. ${esc(food ? (HK ? T("Grams of protein per day – tap a day to see what you ate.", "Gramm Eiweiß pro Tag – tippe auf einen Tag, um zu sehen, was du gegessen hast.") : T("Calories per day (k = thousand) – tap a day to see what you ate.", "Kalorien pro Tag (k = Tausend) – tippe auf einen Tag, um zu sehen, was du gegessen hast.")) : T("Minutes per day – tap a day to see what you trained.", "Minuten pro Tag – tippe auf einen Tag, um zu sehen, was du trainiert hast."))}</p>`);
+    }
+    /* longer periods: by weekday – food Ø per complete day, training sessions per weekday */
+    const wdl = WD_LONG();
+    let avg;
+    if (food) { if (FX.wd.filter((x) => x.n).length < 4) return ""; avg = FX.wd.map((x) => (HK ? x.p : x.kcal)); }
+    else avg = rh.wd.slice();
+    const mxa = Math.max(1, ...avg), topI = avg.indexOf(Math.max(...avg));
+    return stScene("sc-wday", "", `<span class="st-kick rv">${esc(T("By weekday", "Nach Wochentag"))}</span><h2 class="st-h rv d1">${esc(food ? (HK ? T(`Most protein on ${wdl[topI]}s.`, `${wdl[topI]}s am meisten Eiweiß.`) : T(`${wdl[topI]}s you eat most.`, `${wdl[topI]}s isst du am meisten.`)) : T(`${wdl[topI]} is your day.`, `${wdl[topI]} ist dein Tag.`))}</h2>
+      <div class="wdays rv d2">${avg.map((v, k) => `<div class="wday${k === topI ? " top" : ""}"><span style="--h:${(v / mxa).toFixed(3)}"></span><b class="tn">${food ? (HK ? n0(v) : v >= 1000 ? nf1.format(v / 1000) + "k" : n0(v)) : n0(v)}</b><small>${esc(WD_SHORT()[k])}</small></div>`).join("")}</div>
+      <p class="st-p rv d2">${esc(food ? (HK ? T("Ø grams of protein per weekday, from complete days.", "Ø Gramm Eiweiß je Wochentag, aus vollständigen Tagen.") : T("Ø calories per weekday, from complete days (k = thousand).", "Ø Kalorien je Wochentag, aus vollständigen Tagen (k = Tausend).")) : T(`Sessions per weekday · Ø ${nf1.format(rh.perWeek)} training days a week`, `Einheiten je Wochentag · Ø ${nf1.format(rh.perWeek)} Trainingstage pro Woche`) + (rh.gap >= 7 ? T(` · longest break ${rh.gap} days`, ` · längste Pause ${rh.gap} Tage`) : "") + ".")}</p>`);
+  }
+  /* tap a day: a small panel opens under the calendar with what you trained or ate */
+  function calDay(cell, d) {
+    const cal = cell && cell.closest(".cal"); if (!cal) return;
+    const panel = cal.querySelector(".cal-panel"), cur = cal.querySelector(".cal-d.sel");
+    if (cur) cur.classList.remove("sel");
+    if (!d || (cur === cell && panel.classList.contains("open"))) { panel.classList.remove("open"); panel.style.height = "0px"; return; }
+    cell.classList.add("sel"); haptic("select");
+    const f = cal.dataset.focus || "all", HK = hideK(), wd = `${WD_LONG()[wdOf(d)]}, ${dayMonth.format(isoDate(d))}`;
+    const ss = derived().asc.filter((s) => s.date === d), ms = db.meals.filter((m) => m.date === d).sort((x, y) => (x.time || "").localeCompare(y.time || ""));
+    const dur = ss.reduce((s, x) => s + (x.dur || 0), 0), K = ms.reduce((s, m) => s + mealTot(m).kcal, 0), Pp = ms.reduce((s, m) => s + mealTot(m).p, 0);
+    const food = f === "food", sum = food ? (HK ? `${n0(Pp)} g` : `${n0(K)} kcal`) : dur ? durTxt(dur) : "–";
+    const sub = food ? (ms.length ? `${pl(ms.length, "meal")}${HK ? "" : ` · ${T("protein", "Eiweiß")} ${n0(Pp)} g`}` : T("Nothing logged", "Nichts eingetragen"))
+      : ss.length ? `${pl(ss.length, "session")}${f === "all" && ms.length ? ` · ${HK ? `${T("protein", "Eiweiß")} ${n0(Pp)} g` : `${n0(K)} kcal`}` : ""}` : T("Rest day", "Ruhetag");
+    const sRows = ss.map((s) => `<button type="button" class="row nochev" data-action="session" data-arg="${esc(s.id)}">${badgeSport(s.sport)}<span class="main"><span class="t1">${esc(s.name || sportName(s.sport))}</span><span class="t2">${esc(sessionSub(s))}</span></span><span class="val">${esc(s.dur ? durTxt(s.dur) : "")}</span></button>`).join("");
+    const mRows = ms.map((m) => { const t = mealTot(m); return `<div class="row nochev"><span class="badge" style="color:${MEAL_COLORS[m.type] || "#71EBD0"};background:${(MEAL_COLORS[m.type] || "#71EBD0")}24" aria-hidden="true">${esc(mealTypeName(m.type).slice(0, 2))}</span><span class="main"><span class="t1">${esc(m.name || mealTypeName(m.type))}</span><span class="t2">${esc(m.items.map((it) => it.n).filter(Boolean).slice(0, 4).join(", "))}</span></span><span class="val">${esc(HK ? `${n0(t.p)} g` : `${n0(t.kcal)} kcal`)}</span></div>`; }).join("");
+    const listH = food ? mRows : sRows + (f === "all" ? mRows : "");
+    panel.innerHTML = `<div class="calp">
+      <div class="calp-h"><span><b>${esc(wd)}</b><small>${esc(sub)}</small></span><b class="calp-sum tn">${esc(sum)}</b><button type="button" class="calp-x" data-action="rcal-close" aria-label="${esc(T("Close", "Schließen"))}">×</button></div>
+      ${listH ? `<div class="calp-list">${listH}</div>` : `<p class="hint">${esc(food ? T("Nothing logged on this day.", "An diesem Tag ist nichts eingetragen.") : T("No training – rest counts too.", "Kein Training – Erholung zählt auch."))}</p>`}
+    </div>`;
+    panel.classList.add("open");
+    panel.style.height = `${panel.firstElementChild.scrollHeight}px`;
+    setTimeout(() => { if (panel.classList.contains("open")) { panel.style.height = "auto"; const r = panel.getBoundingClientRect(); if (r.bottom > innerHeight - 90) window.scrollBy({ top: Math.min(r.bottom - innerHeight + 110, r.top - 120), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); } }, 380);
+  }
+  const mealTot = (m) => m.items.reduce((o, it) => { o.kcal += +it.kcal || 0; o.p += +it.p || 0; return o; }, { kcal: 0, p: 0 });
+  function sessionSub(s) {
+    if (isLift(s)) { let n = 0; for (const e of s.ex || []) n += exStats(e, exOf(e.id).kind).sets || 0; return `${sportName(s.sport)} · ${pl(n, "set")}`; }
+    if (s.sport === "run" && s.dist) return `${sportName("run")} · ${nf1.format(s.dist)} km`;
+    return sportName(s.sport);
+  }
+  /* ---------- muscles and balance (training) ---------- */
+  function sMuscles(X) {
+    const { R, a } = X, wks = Math.max(1, (daysBetween(R.p.from, R.end) + 1) / 7);
+    const groups = GROUPS.map((g) => ({ g, name: groupName(g), color: GROUP_COLORS[g], a: a.grp[g] || 0 })).filter((x) => x.a).sort((x, y) => y.a - x.a);
+    if (!groups.length) return "";
+    const gmx = Math.max(22, ...groups.map((x) => x.a / wks));
+    return stScene("sc-musc", stBgGrid(), `<span class="st-kick rv">${esc(T("Muscles", "Muskeln"))}</span><h2 class="st-h rv d1">${esc(T("Hard sets per week.", "Harte Sätze pro Woche."))}</h2>
+      <div class="st-cats st-groups">${groups.map((x, i) => { const pw = x.a / wks; return `<div class="st-cat rv" style="--d:${i * 60}ms"><div class="st-cat-top"><span><i style="background:${x.color}"></i>${esc(x.name)}</span><b>${esc(nf1.format(pw))}</b></div><div class="st-cat-bar zone" style="--z0:${(10 / gmx * 100).toFixed(1)}%;--z1:${(20 / gmx * 100).toFixed(1)}%"><span style="--w:${(pw / gmx).toFixed(3)};background:${x.color}"></span></div></div>`; }).join("")}</div>
+      <p class="st-p small rv">${esc(T("The light band marks 10–20 hard sets a week – the range most studies find enough for muscle growth.", "Das helle Band markiert 10–20 harte Sätze pro Woche – der Bereich, den die meisten Studien für Muskelaufbau ausreichend finden."))}</p>${balHTML(R)}`);
+  }
+  /* ---------- per sport: the numbers of every sport, as a list ---------- */
+  function sSportDetail(X) {
+    const { R, a, b, hasPrev, p } = X, items = [];
+    const it = (k, name, sub, val) => `<div class="st-src rv" style="--d:${items.length * 60}ms"><span><span class="nw"><i class="sdot" style="background:${SPORTS[k] ? SPORTS[k].color : "var(--faint)"}"></i>${esc(name)}</span><small>${esc(sub)}</small></span><b>${esc(val)}</b></div>`;
+    const dv = (x, y, unit) => (hasPrev && y > 0 && x > 0 ? ` · ${pctTxt((x - y) / y)} ${T(`vs ${prevCol(p).toLowerCase()}`, `ggü. ${prevCol(p)}`)}` : "");
+    if ((a.sp.gym || {}).n) items.push(it("gym", "Gym", `${pl(a.sp.gym.n, "session")} · ${pl(a.sets, "hard set")} · ${pl(a.prs.length, "record")}${dv(a.vol, b.vol)}`, a.vol ? tons(a.vol) : repDur(a.sp.gym.dur)));
+    if ((a.sp.cali || {}).n) items.push(it("cali", "Calisthenics", `${pl(a.sp.cali.n, "session")}${a.hold ? ` · ${T("hold", "Halten")} ${secTxt(a.hold)}` : ""}${a.lvUp.length ? ` · ${T(`${a.lvUp.length} new levels`, `${a.lvUp.length} neue Stufen`)}` : ""}`, repDur(a.sp.cali.dur)));
+    if (a.run.n) { const pc = paceOf(a); items.push(it("run", sportName("run"), `${pl(a.run.n, "run")}${pc ? ` · Ø ${paceTxt(pc)}` : ""}${a.run.longest ? ` · ${T("longest", "längster")} ${nf1.format(a.run.longest.dist)} km` : ""}${dv(a.run.km, b.run.km)}`, `${nf1.format(a.run.km)} km`)); }
+    if (a.hyrox.n) items.push(it("hyrox", "Hyrox", `${pl(a.hyrox.n, "session")}${a.hyrox.best ? ` · ${T("best", "beste")} ${clock(a.hyrox.best.dur)}` : ""}`, repDur(a.hyrox.dur)));
+    if (a.fb.n) items.push(it("fb", sportName("fb"), `${pl(a.fb.games, "match")} · ${T(`${a.fb.goals} goals, ${a.fb.assists} assists`, `${a.fb.goals} Tore, ${a.fb.assists} Vorlagen`)}`, repDur(a.fb.dur)));
+    if (a.other.n) items.push(it("other", sportName("other"), pl(a.other.n, "session"), repDur(a.other.dur)));
+    if (items.length < 2 && !a.hyrox.n) return "";
+    return stScene("sc-inc", stBgTint("stg-inc", "#51D694"), `<span class="st-kick pos rv">${esc(T("Per sport", "Pro Sportart"))}</span><h2 class="st-h rv d1">${esc(T("Every sport.", "Jede Sportart."))}</h2>
+      <div class="st-srcs">${items.join("")}</div>${a.hyrox.n ? hxReportHTML(R) : ""}`);
+  }
+  /* ---------- what repeats: exercises – or foods ---------- */
+  function topTxt(names, n, noun) {
+    const w = pl(n, noun);
+    if (names.length === 1) return noun === "workout" ? T(`${names[0]} was in ${w} – more than any other exercise.`, `${names[0]} war in ${w} dabei – öfter als jede andere Übung.`) : T(`${names[0]} was in ${w} – more than anything else.`, `${names[0]} war in ${w} dabei – öfter als alles andere.`);
+    const who = names.length === 2 ? T(`${names[0]} and ${names[1]}`, `${names[0]} und ${names[1]}`) : T(`${names[0]}, ${names[1]} and ${names.length - 2} more`, `${names[0]}, ${names[1]} und ${names.length - 2} weitere`);
+    return T(`${who} were in ${w} each.`, `${who} waren in je ${w} dabei.`);
+  }
+  function sRepeat(X) {
+    const { R, long, f, p, hasPrev } = X, HK = hideK();
+    let list, all, prevN, more, intro, row;
+    if (f === "food") {
+      const FX = R.fx; all = FX.foods; if (!all.length) return "";
+      prevN = new Map((R.fxB ? R.fxB.foods : []).map((g) => [g.key, g.n]));
+      list = all.slice(0, long ? 15 : 6);
+      intro = topTxt(all.filter((g) => g.n === list[0].n).map((g) => g.name), list[0].n, "meal");
+      more = all.filter((g) => g.n >= 3 && (prevN.get(g.key) || 0) > 0 && g.n >= (prevN.get(g.key) || 0) * 1.5 + 1).slice(0, long ? 5 : 2).map((g) => ({ name: g.name, n: g.n, pn: prevN.get(g.key) }));
+      row = (g) => ({ col: FOOD_CAT_COL[g.cat] || "#71EBD0", name: g.name, right: HK ? `${n0(g.p)} g` : `${n0(g.kcal)} kcal`, n: g.n, pn: prevN.get(g.key) || 0, mid: `Ø ${HK ? `${n0(g.p / g.n)} g` : `${n0(g.kcal / g.n)} kcal`} · ${foodCatName(g.cat)}` });
+    } else {
+      const A = R.rep; all = A ? A.ex : []; if (!all.length) return "";
+      prevN = new Map(R.repB.ex.map((q) => [q.id, q.n]));
+      list = all.slice(0, long ? 15 : 6);
+      intro = topTxt(all.filter((q) => q.n === list[0].n).map((q) => exName(exOf(q.id))), list[0].n, "workout");
+      more = all.filter((q) => q.n >= 3 && (prevN.get(q.id) || 0) > 0 && q.n >= (prevN.get(q.id) || 0) * 1.5 + 1).slice(0, long ? 5 : 2).map((q) => ({ name: exName(exOf(q.id)), n: q.n, pn: prevN.get(q.id) }));
+      row = (q) => { const x = exOf(q.id); return { col: GROUP_COLORS[x.group], name: exName(x), right: q.vol ? tons(q.vol) : pl(q.sets, "set"), n: q.n, pn: prevN.get(q.id) || 0, mid: `${pl(q.sets, "set")} · ${groupName(x.group)}` }; };
+    }
+    const rows = list.map(row), mx = Math.max(1, ...rows.map((r) => r.n));
+    return stScene("sc-rep", stBgGrid(), `<span class="st-kick rv">${esc(T("Added up", "Zusammengefasst"))}</span><h2 class="st-h rv d1">${esc(T("What repeats.", "Was sich wiederholt."))}</h2>
+      <p class="st-p rv d2">${esc(intro)}</p>
+      ${more.length ? `<div class="st-cards">${more.map((g, i) => stCard({ h: T(`${g.name}: more often`, `${g.name}: öfter als sonst`), d: T(`${g.n}× in this period, ${g.pn}× ${prevCol(p).toLowerCase()}.`, `${g.n}× in diesem Zeitraum, ${prevCol(p)} ${g.pn}×.`) }, "", i)).join("")}</div>` : ""}
+      <div class="st-cats">${rows.map((r, i) => `<div class="st-cat rv" style="--d:${i * 60}ms"><div class="st-cat-top"><span><i style="background:${r.col}"></i>${esc(r.name)}</span><b>${esc(r.right)}</b></div>
+        <div class="st-cat-bar"><span style="--w:${(r.n / mx).toFixed(3)};background:${r.col}"></span></div>
+        <small><b class="st-n">${r.n}×</b> · ${esc(r.mid)}${hasPrev ? ` · ${esc(prevCol(p))} ${r.pn}×${r.n !== r.pn ? ` <span class="${r.n > r.pn ? "pos" : ""}">(${r.n > r.pn ? "+" : "−"}${Math.abs(r.n - r.pn)}×)</span>` : ""}` : ""}</small></div>`).join("")}</div>
+      ${!long && all.length > list.length ? `<p class="st-p small rv">${esc(T(`+ ${all.length - list.length} more in the detailed report.`, `+ ${all.length - list.length} weitere im ausführlichen Bericht.`))}</p>` : ""}`);
+  }
+  /* ---------- budgets: the week goal week by week – or calories per week against the goal ---------- */
+  function sWeekGoal(X) {
+    const { R } = X, W = R.wg; if (!W || W.weeks.length < 2 || !W.weeks.some((w) => w.goal)) return "";
+    return stScene("sc-bud", stBgGrid(), `<span class="st-kick rv">${esc(T("Your week goal", "Dein Wochenziel"))}</span><h2 class="st-h rv d1">${esc(T("Week by week.", "Woche für Woche."))}</h2>
+      <div class="st-buds">${W.weeks.map((w, i) => { const sc = Math.max(w.goal, w.n, 1), st = w.paused ? "" : w.ok ? "ok" : w.run ? "" : "warn";
+        return `<div class="st-bud rv" style="--d:${i * 70}ms"><div class="st-cat-top"><span>${esc(T(`Week ${mkWeek(w.ws).k}`, `KW ${mkWeek(w.ws).k}`))} <small>${esc(dayMonth.format(isoDate(w.ws)))} – ${esc(dayMonth.format(isoDate(w.we)))}</small></span><b>${w.n} <small>/ ${w.goal}</small></b></div>
+          <div class="st-bud-bar ${st}"><span style="--w:${(Math.min(w.n, sc) / sc).toFixed(3)}"></span><i style="left:${(w.goal / sc * 100).toFixed(1)}%"></i></div>
+          <small>${esc(w.paused ? T("marked as a break", "als Pause markiert") : w.ok ? T("goal reached", "Ziel erreicht") : w.run ? T(`running – ${w.goal - w.n} to go`, `läuft – noch ${w.goal - w.n}`) : T(`${w.goal - w.n} short`, `${w.goal - w.n} zu wenig`))}</small></div>`; }).join("")}</div>
+      <p class="st-p small rv">${esc(T("Training days per week – every sport counts, at most once a day. A week belongs to the period that holds its Thursday.", "Trainingstage pro Woche – jede Sportart zählt, höchstens einmal pro Tag. Eine Woche gehört zu dem Zeitraum, in dem ihr Donnerstag liegt."))}</p>`);
+  }
+  function sKcalWeeks(X) {
+    const { R, p } = X, HK = hideK(), goal = HK ? proteinGoalOn(R.end) : R.fx.goal; if (!goal) return "";
+    const t = todayISO(), out = [];
+    for (let ws = weekStart(p.from); ws <= p.to; ws = addDays(ws, 7)) {
+      const th = addDays(ws, 3); if (th < p.from || th > p.to || ws > t) continue;
+      const FX = repFoodX(ws, minIso(addDays(ws, 6), R.end)); if (!FX.full.length) continue;
+      const v = FX.full.reduce((s, [, x]) => s + (HK ? x.p : x.kcal), 0) / FX.full.length;
+      out.push({ ws, we: addDays(ws, 6), v, n: FX.full.length, run: addDays(ws, 6) >= t });
+    }
+    if (out.length < 2) return "";
+    const u = HK ? "g" : "kcal";
+    return stScene("sc-bud", stBgGrid(), `<span class="st-kick rv">${esc(HK ? T("Your protein goal", "Dein Eiweißziel") : T("Your calorie goal", "Dein Kalorienziel"))}</span><h2 class="st-h rv d1">${esc(T("Week by week.", "Woche für Woche."))}</h2>
+      <div class="st-buds">${out.map((w, i) => { const sc = Math.max(goal, w.v) * 1.08, d = w.v - goal, near = Math.abs(d) <= goal * 0.1, st = HK ? (w.v >= goal * 0.95 ? "ok" : "") : near ? "ok" : d > 0 ? "warn" : "";
+        return `<div class="st-bud rv" style="--d:${i * 70}ms"><div class="st-cat-top"><span>${esc(T(`Week ${mkWeek(w.ws).k}`, `KW ${mkWeek(w.ws).k}`))} <small>${esc(dayMonth.format(isoDate(w.ws)))} – ${esc(dayMonth.format(isoDate(w.we)))}</small></span><b>Ø ${n0(w.v)} <small>/ ${n0(goal)} ${u}</small></b></div>
+          <div class="st-bud-bar ${st}"><span style="--w:${(w.v / sc).toFixed(3)}"></span><i style="left:${(goal / sc * 100).toFixed(1)}%"></i></div>
+          <small>${esc((HK ? (w.v >= goal * 0.95 ? T("goal reached", "Ziel erreicht") : T(`${n0(goal - w.v)} g below the goal`, `${n0(goal - w.v)} g unter dem Ziel`)) : near ? T("in your goal (± 10 %)", "im Ziel (± 10 %)") : d > 0 ? T(`${n0(d)} kcal above the goal`, `${n0(d)} kcal über dem Ziel`) : T(`${n0(-d)} kcal below the goal`, `${n0(-d)} kcal unter dem Ziel`)) + ` · ${T(`from ${pl(w.n, "complete day")}`, `aus ${w.n} vollständigen ${w.n === 1 ? "Tag" : "Tagen"}`)}${w.run ? T(" · running", " · läuft") : ""}`)}</small></div>`; }).join("")}</div>
+      <p class="st-p small rv">${esc(T("Ø per complete day of each week.", "Ø pro vollständigem Tag jeder Woche."))}</p>`);
+  }
+  /* ---------- the trend: the last periods ---------- */
+  const TREND_N = { w: 12, m: 12, q: 8, h: 6, y: 5 };
+  function trendData(X) {
+    const { p, M, f } = X, first = firstDataDate(), t = todayISO(), out = [];
+    if (p.type === "c") return out;
+    for (let j = TREND_N[p.type] - 1; j >= 0; j--) {
+      let q = p; for (let k = 0; k < j; k++) q = prevOf(q);
+      if (first && q.to < first && j > 0) continue;
+      const s = repStats(q.from, q.to < t ? q.to : t);
+      out.push({ p: q, tick: periodTick(q), lab: periodLong(q), v: M.pick(s), n: s.n, cur: j === 0 });
+    }
+    return out;
+  }
+  function trendSVG(tr, o) {
+    const W = 340, H = 190, L0 = 44, R0 = 4, T0 = 8, B0 = 20, pw = W - L0 - R0, ph = H - T0 - B0, n = Math.max(1, tr.length);
+    const ax = niceAxis(Math.max(o.goal || 0, ...tr.map((x) => x.v))), hi = ax.hi, Y = (v) => T0 + ph - (v / hi) * ph;
+    let s = ""; for (let k = 0; k <= ax.n; k++) { const v = (hi / ax.n) * k; s += `<line class="g${k === 0 ? " z" : ""}" x1="${L0}" x2="${W - R0}" y1="${rf(Y(v))}" y2="${rf(Y(v))}"/><text x="${L0 - 5}" y="${rf(Y(v) + 3)}" text-anchor="end">${esc(o.yfmt(v))}</text>`; }
+    const slot = pw / n, bw = Math.max(3, Math.min(18, slot * 0.5)), stride = Math.ceil(n / 7);
+    tr.forEach((x, i) => {
+      const cx = L0 + slot * (i + 0.5);
+      if (x.cur) s += `<rect class="hl" x="${rf(L0 + slot * i + 1)}" y="${T0}" width="${rf(slot - 2)}" height="${ph}" rx="5"/>`;
+      s += `<rect class="bt" x="${rf(cx - bw / 2)}" y="${rf(Y(x.v))}" width="${rf(bw)}" height="${rf(Math.max(0.8, Y(0) - Y(x.v)))}" rx="2" style="fill:${o.color}"${x.cur ? "" : ' opacity="0.55"'}/>`;
+      s += `<rect class="hit" x="${rf(L0 + slot * i)}" y="${T0}" width="${rf(slot)}" height="${ph}"${tipAttr([x.lab, o.vfmt(x.v), x.n ? pl(x.n, "session") : ""])}/>`;
+      if ((n - 1 - i) % stride === 0) s += `<text x="${rf(cx)}" y="${H - 5}" text-anchor="middle"${x.cur ? ' class="cur"' : ""}>${esc(x.tick)}</text>`;
+    });
+    if (o.goal) s += `<line class="goal" x1="${L0}" x2="${W - R0}" y1="${rf(Y(o.goal))}" y2="${rf(Y(o.goal))}"/>`;
+    return `<svg class="rsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria)}">${s}</svg>`;
+  }
+  function sTrend(X) {
+    const { R, p, f, M, long } = X, tr = trendData(X), food = f === "food", HK = hideK();
+    const inner = R.bk.filter((x) => !x.run);
+    const withinTr = long && inner.length > 1 ? (food ? inner.filter((x) => x.fdays) : inner) : [];
+    if (tr.length < 2 && withinTr.length < 2) return "";
+    const col = food ? "var(--food-c)" : "var(--main)", goal = food ? (HK ? proteinGoalOn(R.end) : R.fx.goal) : 0;
+    const vfmt = (v) => (food ? (HK ? `${n0(v)} g` : `${n0(v)} kcal`) : repDur(v)), yfmt = (v) => (food ? n0(v) : v >= 3600 ? `${nf0.format(v / 3600)} h` : `${nf0.format(v / 60)}′`);
+    const head = tr.length > 1 ? `<div class="st-chart rv d2" data-tiphost>${trendSVG(tr, { color: col, goal, vfmt, yfmt, aria: M.name })}</div>
+      <div class="legend rv d2"><span><i style="border-color:${col};border-top-width:6px"></i>${esc(M.name)}</span>${goal ? `<span><i style="border-color:var(--ink);border-top-style:dashed"></i>${esc(T("Goal", "Ziel"))}</span>` : ""}</div>` : "";
+    const within = withinTr.length > 1 ? `<h3 class="st-h3 rv">${esc(T("Within the period", "Im Zeitraum"))} · ${esc(bucketPer(p))}</h3><div class="st-chart rv" data-tiphost>${food
+      ? stBarsSVG(withinTr.map((x) => (HK ? x.p : x.kcal)), null, withinTr.map((x) => x.tick), { color: "#71EBD0", goal, labs: withinTr.map((x) => x.lab), vfmt: (v) => vfmt(v), aria: M.name })
+      : stBarsSVG(withinTr.map((x) => x.dur / 3600), withinTr.map((x) => x.cdur / 3600), withinTr.map((x) => x.tick), { part: withinTr.map((x) => x.part), yfmt: (v) => `${nf.format(Math.round(v * 10) / 10)} h`, vfmt: (v) => durTxt(v * 3600), labs: withinTr.map((x) => x.lab), cmpLab: periodShort(R.c), aria: M.name })}</div>` : "";
+    return stScene("sc-trend", stBgBars(tr.map((x) => x.v)), `<span class="st-kick rv">${esc(tr.length > 1 ? T(`Last ${tr.length} ${periodsName(p)}`, `Letzte ${tr.length} ${periodsName(p)}`) : bucketPer(p))}</span><h2 class="st-h rv d1">${esc(T("The trend.", "Der Verlauf."))}</h2>${head}${within}`);
+  }
+  /* ---------- body weight over time, with a projection (like "money over time" in PFM) ---------- */
+  function weightSVG(pts, ahead, labels) {
+    const W = 340, H = 170, L0 = 44, R0 = 6, T0 = 10, B0 = 20, pw = W - L0 - R0, ph = H - T0 - B0, n = pts.length + ahead.length;
+    const all = pts.concat(ahead), lo0 = Math.min(...all), hi0 = Math.max(...all), pad = Math.max(0.5, (hi0 - lo0) * 0.15), lo = Math.floor(lo0 - pad), hi = Math.ceil(hi0 + pad);
+    const Y = (v) => T0 + ph - ((v - lo) / Math.max(0.1, hi - lo)) * ph, Xx = (i) => L0 + i * (pw / Math.max(1, n - 1));
+    let s = ""; for (let k = 0; k <= 3; k++) { const v = lo + ((hi - lo) / 3) * k; s += `<line class="g" x1="${L0}" x2="${W - R0}" y1="${rf(Y(v))}" y2="${rf(Y(v))}"/><text x="${L0 - 5}" y="${rf(Y(v) + 3)}" text-anchor="end">${esc(nf1.format(v))}</text>`; }
+    const li = pts.length - 1, hp = pts.map((v, i) => `${rf(Xx(i))},${rf(Y(v))}`).join(" ");
+    if (pts.length > 1) s += `<polygon class="ar" points="${rf(Xx(0))},${rf(Y(lo))} ${hp} ${rf(Xx(li))},${rf(Y(lo))}"/><polyline class="ml" points="${hp}"/>`;
+    s += `<line class="today" x1="${rf(Xx(li))}" x2="${rf(Xx(li))}" y1="${T0}" y2="${T0 + ph}"/>`;
+    if (ahead.length) s += `<polyline class="pl" points="${rf(Xx(li))},${rf(Y(pts[li]))} ${ahead.map((v, j) => `${rf(Xx(li + 1 + j))},${rf(Y(v))}`).join(" ")}"/>`;
+    s += `<circle class="md" cx="${rf(Xx(li))}" cy="${rf(Y(pts[li]))}" r="3.6"/>`;
+    const stride = Math.ceil(n / 6);
+    labels.forEach((l, i) => { if ((i - li) % stride === 0) s += `<text x="${rf(Xx(i))}" y="${H - 5}" text-anchor="${i === 0 ? "start" : i === n - 1 ? "end" : "middle"}"${i === li ? ' class="cur"' : ""}>${esc(l)}</text>`; });
+    return `<svg class="rsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(T("Body weight", "Körpergewicht"))}">${s}</svg>`;
+  }
+  function sWeight(X) {
+    const { R, a, f } = X, end = R.end, from = addDays(weekStart(end), -7 * 15), F = a.food, HK = hideK();
+    const ws = db.weights.filter((w) => w.date >= from && w.date <= end); if (ws.length < 4) return "";
+    const wk = []; for (let st = weekStart(from); st <= end; st = addDays(st, 7)) { const L = ws.filter((w) => w.date >= st && w.date <= addDays(st, 6)); if (L.length) wk.push({ st, v: L.reduce((s, w) => s + w.kg, 0) / L.length }); }
+    if (wk.length < 3) return "";
+    const sl = weightSlope(ws), last = wk[wk.length - 1].v;
+    const ah = sl != null ? Array.from({ length: 8 }, (_, k) => last + sl * (k + 1)) : [];
+    const labels = wk.map((x) => dayMonth.format(isoDate(x.st)).replace(/\.$/, "")).concat(ah.map((_, k) => dayMonth.format(isoDate(addDays(wk[wk.length - 1].st, 7 * (k + 1)))).replace(/\.$/, "")));
+    const status = sl == null ? null : Math.abs(sl) < 0.05 ? "flat" : sl > 0 ? "up" : "down";
+    const need = f !== "train" && !HK && sl != null && F.full >= 7 ? Math.round((F.kcal - (sl * 7700) / 7) / 50) * 50 : null;
+    return stScene("sc-wealth", stBgMountain(wk.map((x) => x.v)), `<span class="st-kick rv">${esc(T("Body weight", "Körpergewicht"))}</span>
+      <b class="st-big rv d1">${stNum(last, "kg1")}</b>
+      <p class="st-p rv d2">${esc(status === "down" ? T(`Going down by ${nf1.format(-sl)} kg a week on average. At this pace about ${nf1.format(last + sl * 8)} kg in 8 weeks.`, `Sinkt im Schnitt um ${nf1.format(-sl)} kg pro Woche. Bei diesem Tempo in 8 Wochen etwa ${nf1.format(last + sl * 8)} kg.`)
+        : status === "up" ? T(`Going up by ${nf1.format(sl)} kg a week on average. At this pace about ${nf1.format(last + sl * 8)} kg in 8 weeks.`, `Steigt im Schnitt um ${nf1.format(sl)} kg pro Woche. Bei diesem Tempo in 8 Wochen etwa ${nf1.format(last + sl * 8)} kg.`)
+          : status === "flat" ? T("About the same as in recent weeks.", "Etwa so viel wie in den letzten Wochen.") : T("Not enough weigh-ins for a trend yet.", "Noch zu wenige Messungen für einen Trend."))}</p>
+      <div class="st-chart rv d2">${weightSVG(wk.map((x) => x.v), ah, labels)}</div>
+      <div class="legend rv"><span><i style="border-color:var(--main-light)"></i>${esc(T("Ø per week", "Ø pro Woche"))}</span>${ah.length ? `<span><i style="border-color:var(--main-light);border-top-style:dashed"></i>${esc(T("Projection", "Hochrechnung"))}</span>` : ""}</div>
+      ${need ? `<p class="st-p rv">${esc(T(`You ate Ø ${n0(F.kcal)} kcal – your need was roughly ${n0(need)} kcal a day.`, `Du hast Ø ${n0(F.kcal)} kcal gegessen – dein Bedarf lag grob bei ${n0(need)} kcal pro Tag.`))}</p>` : ""}
+      <p class="st-p small rv">${esc(need ? T("The projection continues the trend of recent weeks; the need comes from what you ate and how your weight changed (7,700 kcal per kg) – a guide, no forecast and no medical advice.", "Die Hochrechnung schreibt den Trend der letzten Wochen fort; der Bedarf ergibt sich aus dem, was du gegessen hast, und wie sich dein Gewicht verändert hat (7.700 kcal pro kg) – eine Orientierung, keine Prognose und keine medizinische Beratung.") : T("The projection continues the trend of recent weeks – a guide, not a forecast.", "Die Hochrechnung schreibt den Trend der letzten Wochen fort – eine Orientierung, keine Prognose."))}</p>`);
+  }
+  const stBgMountain = (vals) => {
+    const lo = Math.min(...vals), hi = Math.max(...vals), n = vals.length;
+    const pts = vals.map((v, i) => `${rf(i * 400 / Math.max(1, n - 1))},${rf(770 - (hi > lo ? (v - lo) / (hi - lo) : 0.5) * 360)}`).join(" ");
+    return stSvg(`<defs><linearGradient id="stg-m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4E64F2" stop-opacity=".2"/><stop offset="1" stop-color="#4E64F2" stop-opacity="0"/></linearGradient></defs><polygon points="0,800 ${pts} 400,800" fill="url(#stg-m)"/><polyline points="${pts}" fill="none" stroke="#4E64F2" stroke-opacity=".38" stroke-width="1.4" vector-effect="non-scaling-stroke"/>`, "none");
+  };
+  /* ---------- to watch · went well ---------- */
+  function sNotes(X) { return scNotes(X); }
